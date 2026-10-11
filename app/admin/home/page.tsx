@@ -229,7 +229,7 @@ function BoxFormView({ form, setForm, onSave, onCancel, loading, isEdit }: {
               <option value="right">Right</option>
             </select>
           </Field>
-          <Field label="Order" hint="Lower numbers show first (10, 20, 30…)">
+          <Field label="Order" hint="Lower numbers show first (10, 20, 30…). A left and a right box with the same number share a row.">
             <input type="number" className={inputClass} value={form.sortOrder}
               onChange={e => setForm({ ...form, sortOrder: Number(e.target.value) })} />
           </Field>
@@ -454,7 +454,7 @@ export default function AdminHomeBoxesPage() {
   }
 
   // Swap a box with its neighbour, renumbering the column 10, 20, 30… so
-  // both columns keep lining up row by row.
+  // both columns keep lining up row by row (the home page pairs by number).
   async function move(box: BoxRecord, dir: -1 | 1) {
     const col = byColumn(box.column === 'right' ? 'right' : 'left');
     const i = col.findIndex(b => b.id === box.id);

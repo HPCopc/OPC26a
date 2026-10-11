@@ -23,8 +23,13 @@ async function isSignedIn(): Promise<boolean> {
 
 export default async function HomePage() {
   const [boxes, signedIn] = await Promise.all([getHomeBoxes(), isSignedIn()]);   // boxes sorted by sortOrder
-  const left  = boxes.filter((b) => b.column === 'left');
-  const right = boxes.filter((b) => b.column === 'right');
+  // One row per sort order: boxes with the same order sit side by side, so
+  // each row's tops line up as on the original site.
+  const rows = [...new Set(boxes.map((b) => b.sortOrder))].sort((a, b) => a - b).map((order) => ({
+    order,
+    left:  boxes.filter((b) => b.sortOrder === order && b.column === 'left'),
+    right: boxes.filter((b) => b.sortOrder === order && b.column === 'right'),
+  }));
 
   if (boxes.length === 0) {
     return <div className="max-w-6xl mx-auto px-4 py-10" />;
@@ -40,14 +45,13 @@ export default async function HomePage() {
           .map((box) => <HomeBoxCard key={box.id} box={box} signedIn={signedIn} />)}
       </div>
 
-      {/* Wider screens: two independent columns, as on the original site. */}
-      <div className="hidden md:grid md:grid-cols-2 gap-6 items-start">
-        <div className="flex flex-col gap-6">
-          {left.map((box) => <HomeBoxCard key={box.id} box={box} signedIn={signedIn} />)}
-        </div>
-        <div className="flex flex-col gap-6">
-          {right.map((box) => <HomeBoxCard key={box.id} box={box} signedIn={signedIn} />)}
-        </div>
+      {/* Wider screens: two columns in rows; the boxes in a row share its height. */}
+      <div className="hidden md:grid md:grid-cols-2 gap-6">
+        {rows.map((row) => [row.left, row.right].map((cell, i) => (
+          <div key={`${row.order}-${i}`} className="flex flex-col gap-6 [&>section]:flex-1">
+            {cell.map((box) => <HomeBoxCard key={box.id} box={box} signedIn={signedIn} />)}
+          </div>
+        )))}
       </div>
     </div>
   );

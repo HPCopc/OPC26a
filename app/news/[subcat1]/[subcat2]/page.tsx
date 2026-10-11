@@ -4,6 +4,7 @@ import ContentList from '@/components/content/ContentList';
 import type { ContentCardItem } from '@/components/content/ContentCard';
 import { getSubcat1, getSubcat2, buildPageSlug } from '@/lib/taxonomy';
 import Link from 'next/link';
+import NewsCategoryChips from '@/components/content/NewsCategoryChips';
 import { notFound } from 'next/navigation';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
@@ -51,27 +52,7 @@ export default async function NewsSubcat2Page({ params }: Props) {
       )}
 
       {/* ── Subcat1 filter links ── */}
-      <div className="flex gap-2 flex-wrap mb-4">
-        <Link
-          href="/news"
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-        >
-          All
-        </Link>
-        {subcat1Items.map((s) => (
-          <Link
-            key={s.slug}
-            href={`/news/${s.slug}`}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 ${
-              s.slug === subcat1
-                ? 'bg-amber-600 text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {s.label}
-          </Link>
-        ))}
-      </div>
+      <NewsCategoryChips active={subcat1} className="mb-4" />
 
       {/* ── Subcat2 filter links ── */}
       <div className="flex gap-2 flex-wrap mb-8">

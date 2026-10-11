@@ -36,6 +36,10 @@ export type HomeBoxData = {
 /** Where "Back to Weekly Insights" lands: the box with the Top 10 feed. */
 export const WEEKLY_INSIGHTS_ANCHOR = 'weekly-insights';
 
+/** How many Top 10 articles are current: listed on /top10 and openable.
+ *  Must match the Weekly Insights box's "number of articles" in /admin/home. */
+export const TOP10_BOX_SIZE = 10;
+
 /** The listing page for a news feed, e.g. /news/markets or /top10/forecasts. */
 export function feedListingPath(topic: string, subcat1?: string | null, subcat2?: string | null): string {
   if (subcat1 && subcat2) return `/${topic}/${subcat1}/${subcat2}`;
@@ -77,8 +81,7 @@ export async function getHomeBoxes(): Promise<HomeBoxData[]> {
         buttonsPosition: b.buttonsPosition === 'above' ? 'above' : 'below',
         news,
         newsNumbered:    !!b.newsNumbered,
-        // Top 10 has no listing page (the box is its only list), so a Top 10
-        // feed gets no "more" link unless the admin set one explicitly.
+        // A Top 10 feed gets no "more" link unless the admin set one explicitly.
         moreLink:        b.showMore
           ? (b.moreLink || (topic && topic !== 'top10' ? feedListingPath(topic, b.newsSubcat1, b.newsSubcat2) : null))
           : null,

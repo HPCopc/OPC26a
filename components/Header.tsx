@@ -31,6 +31,7 @@ const primaryNav: NavItem[] = [
   { label: 'White Papers',href: '/whitepapers' },
   { label: 'Resources',   href: '/resources'   },
   { label: 'Events',      href: '/events'      },
+  { label: 'Conference',  href: '/conference'  },
 ];
 
 export default function Header() {

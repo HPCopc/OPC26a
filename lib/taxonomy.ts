@@ -76,10 +76,34 @@ export const TAXONOMY: Record<string, TopicTaxonomy> = {
 
 };
 
+// Topics that only have admin-editable Page records (no Content items), so
+// they appear in the admin Pages screen but not in the Contents/Home pickers.
+export const CONFERENCE_SECTIONS: TaxonomyItem[] = [
+  { label: 'About',        slug: 'about'        },
+  { label: 'Agenda',       slug: 'agenda'       },
+  { label: 'Abstracts',    slug: 'abstracts'    },
+  { label: 'Speakers',     slug: 'speakers'     },
+  { label: 'Q&A',          slug: 'qa'           },
+  { label: 'Registration', slug: 'registration' },
+  { label: 'Sponsorships', slug: 'sponsorships' },
+  { label: 'Venue',        slug: 'venue'        },
+  { label: 'Testimonials', slug: 'testimonials' },
+];
+
+const PAGE_ONLY_TAXONOMY: Record<string, TopicTaxonomy> = {
+  conference: { subcat1: CONFERENCE_SECTIONS, subcat2: {} },
+};
+
+const taxonomyFor = (topic: string): TopicTaxonomy | undefined =>
+  TAXONOMY[topic] ?? PAGE_ONLY_TAXONOMY[topic];
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** All top-level topics */
 export const TOPICS = Object.keys(TAXONOMY) as string[];
+
+/** Topics offered in the admin Pages screen (content topics + page-only ones) */
+export const PAGE_TOPICS = [...TOPICS, ...Object.keys(PAGE_ONLY_TAXONOMY)];
 
 /** ContentMeta.topicSubcat1 — index key scoping a subcat1 to its topic */
 export function topicSubcat1Key(topic: string, subcat1: string): string {
@@ -93,17 +117,17 @@ export function topicSubcat2Key(topic: string, subcat1: string, subcat2: string)
 
 /** Get subcat1 items for a topic */
 export function getSubcat1(topic: string): TaxonomyItem[] {
-  return TAXONOMY[topic]?.subcat1 ?? [];
+  return taxonomyFor(topic)?.subcat1 ?? [];
 }
 
 /** Get subcat2 items for a topic + subcat1 */
 export function getSubcat2(topic: string, subcat1: string): TaxonomyItem[] {
-  return TAXONOMY[topic]?.subcat2[subcat1] ?? [];
+  return taxonomyFor(topic)?.subcat2[subcat1] ?? [];
 }
 
 /** Check if a topic+subcat1 has subcat2 */
 export function hasSubcat2(topic: string, subcat1: string): boolean {
-  return (TAXONOMY[topic]?.subcat2[subcat1]?.length ?? 0) > 0;
+  return (taxonomyFor(topic)?.subcat2[subcat1]?.length ?? 0) > 0;
 }
 
 /** Build a Page slug from parts */

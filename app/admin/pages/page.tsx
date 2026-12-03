@@ -4,7 +4,7 @@ import { useState, useEffect, useTransition } from 'react';
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '@/amplify/data/resource';
 import {
-  TOPICS, getSubcat1, getSubcat2, buildPageSlug,
+  PAGE_TOPICS, getSubcat1, getSubcat2, buildPageSlug,
   type TaxonomyItem,
 } from '@/lib/taxonomy';
 import { useMessage } from '@/lib/utils';
@@ -126,7 +126,7 @@ function SlugBuilder({ form, setForm, disabled }: {
           onChange={e => setForm({ ...form, topic: e.target.value, subcat1: '', subcat2: '' })}
         >
           <option value="">— select topic —</option>
-          {TOPICS.map(t => (
+          {PAGE_TOPICS.map(t => (
             <option key={t} value={t}>{t}</option>
           ))}
         </select>

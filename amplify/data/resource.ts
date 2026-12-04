@@ -60,6 +60,12 @@ const schema = a.schema({
     seo:      a.json(),
     featured: a.boolean().default(false),
     authorId: a.string(),
+    // Conference pages only (slug "conference" / "conference-<page>").
+    // The conference menu is built from these once menuOrder is set.
+    menuLabel:  a.string(),
+    menuOrder:  a.integer(),
+    showInMenu: a.boolean(),
+    titleBlock: a.string(),   // JSON, see lib/titleBlock.ts; empty = classic look
   })
   .identifier(["slug"])
   // Admin-only. The public site reads through the published* queries below,
@@ -88,6 +94,7 @@ const schema = a.schema({
     imageUrl:        a.string(),
     imagePosition:   a.string(),   // "center" (default) | "left" | "right"
     titleLayout:     a.string(),   // see lib/titleLayout.ts; empty = "image-above"
+    titleBlock:      a.string(),   // JSON, see lib/titleBlock.ts; empty = classic title (titleLayout)
     seo:             a.string(),
     location:        a.string(),
     eventDate:       a.datetime(),
@@ -191,6 +198,10 @@ const schema = a.schema({
     title:  a.string().required(),
     intro:  a.string(),
     status: a.string(),
+    menuLabel:  a.string(),
+    menuOrder:  a.integer(),
+    showInMenu: a.boolean(),
+    titleBlock: a.string(),
   }),
 
   PublishedContent: a.customType({
@@ -206,6 +217,7 @@ const schema = a.schema({
     imageUrl:    a.string(),
     imagePosition: a.string(),
     titleLayout: a.string(),
+    titleBlock:  a.string(),
     location:    a.string(),
     eventDate:   a.string(),
   }),

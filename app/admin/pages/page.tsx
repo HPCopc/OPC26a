@@ -8,6 +8,18 @@ import {
   type TaxonomyItem,
 } from '@/lib/taxonomy';
 import { useMessage } from '@/lib/utils';
+import TitleBlockEditor from '@/components/admin/TitleBlockEditor';
+import {
+  type TitleBlock, emptyTitleBlock, parseTitleBlock, serializeTitleBlock,
+} from '@/lib/titleBlock';
+import { CONFERENCE_SECTIONS } from '@/lib/taxonomy';
+import { CONFERENCE_PREFIX, STARTER_TEXT } from '@/lib/conference';
+
+const isConference = (topic: string) => topic === 'conference';
+
+/** "Venue & Hotels" → "venue-hotels" (a conference page's address). */
+const toAddress = (v: string) =>
+  v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 60);
 
 const client = generateClient<Schema>({ authMode: 'userPool' });
 
@@ -23,6 +35,7 @@ function detectLevel(slug: string): Filter {
   if (parts.length === 1) return 'main';
   // check if second segment is a known subcat1
   const topic = parts[0];
+  if (isConference(topic)) return 'subcat1';   // conference-<any address>
   const sc1Items = getSubcat1(topic);
   const sc1Slugs = sc1Items.map(i => i.slug);
   if (sc1Slugs.includes(parts[1])) {
@@ -41,6 +54,11 @@ const emptyForm = {
   status:  'draft' as PageStatus,
   seo: '{"metaTitle": "", "metaDescription": "", "ogTitle": "", "ogDescription": ""}',
   featured: false,
+  // Conference pages only
+  menuLabel:  '',
+  menuOrder:  '',          // text in the form; saved as a number
+  showInMenu: true,
+  titleBlock: null as TitleBlock | null,   // null = classic look
 };
 
 function normalizeSeo(value: unknown): string {
@@ -56,6 +74,21 @@ function normalizeSeo(value: unknown): string {
     return JSON.stringify(parsed, null, 2);
   }
   return '{"metaTitle": "", "metaDescription": "", "keywords": "", "ogTitle": "", "ogDescription": ""}';
+}
+
+/** Conference-only fields to save; everything null for other pages. */
+function conferenceFields(form: typeof emptyForm, defaultOrder: number | null) {
+  if (!isConference(form.topic)) {
+    return { menuLabel: null, menuOrder: null, showInMenu: null, titleBlock: null };
+  }
+  const order = parseInt(form.menuOrder, 10);
+  const isMenuPage = !!form.subcat1;
+  return {
+    menuLabel:  isMenuPage ? form.menuLabel.trim() || null : null,
+    menuOrder:  isMenuPage ? (Number.isFinite(order) ? order : defaultOrder) : null,
+    showInMenu: isMenuPage ? form.showInMenu : null,
+    titleBlock: serializeTitleBlock(form.titleBlock),
+  };
 }
 
 // ─── Small components ─────────────────────────────────────────────────────────
@@ -132,8 +165,28 @@ function SlugBuilder({ form, setForm, disabled }: {
         </select>
       </div>
 
+      {/* Conference: the banner ("conference") or a menu page with any address */}
+      {isConference(form.topic) && (
+        <div>
+          <label className="block text-sm font-medium mb-1">Page address</label>
+          <div className="flex items-center gap-1 text-sm">
+            <span className="font-mono text-slate-500">/conference/</span>
+            <input
+              disabled={disabled}
+              className="flex-1 border rounded px-3 py-2 text-sm font-mono disabled:bg-slate-50"
+              placeholder="e.g. venue (leave empty for the banner)"
+              value={form.subcat1}
+              onChange={e => setForm({ ...form, subcat1: toAddress(e.target.value), subcat2: '' })}
+            />
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Leave empty to edit the conference banner shown above the conference menu.
+          </p>
+        </div>
+      )}
+
       {/* Subcat1 — only if topic has subcat1 */}
-      {subcat1Items.length > 0 && (
+      {!isConference(form.topic) && subcat1Items.length > 0 && (
         <div>
           <label className="block text-sm font-medium mb-1">Subcat1</label>
           <select
@@ -260,6 +313,100 @@ function PageForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
         </div>
       </div>
 
+      {/* Conference menu (menu pages only, not the banner) */}
+      {isConference(form.topic) && form.subcat1 && (
+        <div className="border rounded-xl p-5 bg-white shadow-sm space-y-4">
+          <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Conference menu</h2>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Menu label</label>
+              <input
+                className="w-full border rounded px-3 py-2 text-sm"
+                placeholder={form.title || 'e.g. Venue'}
+                value={form.menuLabel}
+                onChange={e => setForm({ ...form, menuLabel: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Order</label>
+              <input
+                type="number"
+                min={1}
+                className="w-full border rounded px-3 py-2 text-sm"
+                placeholder="1, 2, 3…"
+                value={form.menuOrder}
+                onChange={e => setForm({ ...form, menuOrder: e.target.value })}
+              />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.showInMenu}
+                  onChange={e => setForm({ ...form, showInMenu: e.target.checked })}
+                />
+                Show in menu
+              </label>
+            </div>
+          </div>
+          <p className="text-xs text-slate-400">
+            The label defaults to the Title. Lower numbers come first. Only published pages appear.
+          </p>
+        </div>
+      )}
+
+      {/* Title block (conference banner and conference pages) */}
+      {isConference(form.topic) && (
+        <div className="border rounded-xl p-5 bg-white shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Title block</h2>
+            {form.titleBlock && (
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, titleBlock: null })}
+                className="text-xs text-slate-500 hover:underline"
+              >
+                {form.subcat1 ? 'Use the classic title instead' : 'Use the standard banner instead'}
+              </button>
+            )}
+          </div>
+          {form.titleBlock ? (
+            <>
+              <p className="text-xs text-slate-500">
+                {form.subcat1
+                  ? 'A gray band under the conference menu, the size of the conference banner. Any part left empty takes no space.'
+                  : 'Replaces the conference banner above the conference menu. Any part left empty takes no space; if all are empty, no banner is shown.'}
+              </p>
+              <TitleBlockEditor
+                value={form.titleBlock}
+                onChange={titleBlock => setForm({ ...form, titleBlock })}
+                pageTitle={form.title}
+              />
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-slate-600">
+                {form.subcat1
+                  ? 'This page uses the classic look: its Title as a heading above the text.'
+                  : 'The banner uses the standard design: drop logo, Title, and the Intro text.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const b = emptyTitleBlock();
+                  b.text = form.title;
+                  if (!form.subcat1) b.imageUrl = '/drop1.png';
+                  setForm({ ...form, titleBlock: b });
+                }}
+                className="px-4 py-2 text-sm rounded-lg border border-slate-300 bg-white hover:bg-slate-50"
+              >
+                Switch to title block
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Actions */}
       <div className="flex gap-3">
         <button
@@ -310,11 +457,74 @@ export default function AdminPagesPage() {
 
   
  
+  // ── Conference menu ──
+  const conferencePages = pages.filter(p => p.slug.startsWith(CONFERENCE_PREFIX));
+  const menuSetUp       = conferencePages.some(p => p.menuOrder != null);
+  const nextMenuOrder   = Math.max(0, ...conferencePages.map(p => p.menuOrder ?? 0)) + 1;
+
+  /**
+   * One-time switch to the editable menu: gives every conference page a
+   * menu order (today's menu order first) and creates any of today's pages
+   * that don't exist yet, with their starter text, so the menu looks the same.
+   */
+  async function setUpConferenceMenu() {
+    if (!window.confirm(
+      'Set up the conference menu?\n\nThe current menu items become pages here that you can rename, ' +
+      'reorder, hide or delete. The menu on the site will look the same until you change something.'
+    )) return;
+    startTransition(async () => {
+      try {
+        const bySlug = new Map(conferencePages.map(p => [p.slug, p]));
+        let order = 0;
+        for (const sec of CONFERENCE_SECTIONS) {
+          order += 1;
+          const slug = `${CONFERENCE_PREFIX}${sec.slug}`;
+          const existing = bySlug.get(slug);
+          const result = existing
+            ? await client.models.Page.update({
+                slug,
+                menuOrder:  order,
+                menuLabel:  existing.menuLabel || sec.label,
+                showInMenu: existing.showInMenu ?? true,
+              })
+            : await client.models.Page.create({
+                slug,
+                title:      sec.label,
+                intro:      STARTER_TEXT[sec.slug] ?? '',
+                status:     'published',
+                menuOrder:  order,
+                menuLabel:  sec.label,
+                showInMenu: true,
+              });
+          if (result.errors?.length) throw new Error(result.errors[0].message);
+          bySlug.delete(slug);
+        }
+        // Any other conference pages go after, hidden until the admin decides.
+        for (const p of bySlug.values()) {
+          order += 1;
+          const result = await client.models.Page.update({
+            slug: p.slug, menuOrder: order, showInMenu: p.showInMenu ?? false,
+          });
+          if (result.errors?.length) throw new Error(result.errors[0].message);
+        }
+        showMessage('✅ Conference menu set up. Edit, reorder or hide its pages below.');
+        loadPages();
+      } catch (e) {
+        showMessage('❌ ' + (e as Error).message);
+      }
+    });
+  }
+
   // ── Filtered pages ──
-  const filteredPages = pages.filter(p => {
-    if (filter === 'all') return true;
-    return detectLevel(p.slug) === filter;
-  });
+  const filteredPages = pages
+    .filter(p => filter === 'all' || detectLevel(p.slug) === filter)
+    .sort((a, b) => {
+      const ca = a.slug.startsWith(CONFERENCE_PREFIX), cb = b.slug.startsWith(CONFERENCE_PREFIX);
+      if (ca && cb && (a.menuOrder != null || b.menuOrder != null)) {
+        return (a.menuOrder ?? 9999) - (b.menuOrder ?? 9999);
+      }
+      return a.slug.localeCompare(b.slug);
+    });
 
   const counts: Record<Filter, number> = {
     all:     pages.length,
@@ -364,6 +574,8 @@ export default function AdminPagesPage() {
         status:   form.status,
         featured: form.featured,
         seo:      seoValue,   // raw string or undefined
+        // New conference pages go last in the menu once it is set up.
+        ...conferenceFields(form, menuSetUp ? nextMenuOrder : null),
       });
 
 
@@ -413,6 +625,7 @@ export default function AdminPagesPage() {
         status:   form.status,
         featured: form.featured,
         seo:      seoValue ?? null,
+        ...conferenceFields(form, null),
       });
       if (result.errors?.length) {
         showMessage(`❌ ${result.errors[0].message}`);
@@ -456,8 +669,10 @@ export default function AdminPagesPage() {
     const parts   = page.slug.split('-');
     const topic   = parts[0];
     const sc1List = getSubcat1(topic).map(i => i.slug);
-    const subcat1 = parts.length > 1 && sc1List.includes(parts[1]) ? parts[1] : '';
-    const subcat2 = subcat1 && parts.length > 2 ? parts.slice(2).join('-') : '';
+    const subcat1 = isConference(topic)
+      ? parts.slice(1).join('-')
+      : parts.length > 1 && sc1List.includes(parts[1]) ? parts[1] : '';
+    const subcat2 = !isConference(topic) && subcat1 && parts.length > 2 ? parts.slice(2).join('-') : '';
 
     setForm({
       topic,
@@ -468,6 +683,10 @@ export default function AdminPagesPage() {
       status:   (page.status as PageStatus) ?? 'draft',
       seo: normalizeSeo(page.seo),
       featured: page.featured ?? false,
+      menuLabel:  page.menuLabel ?? '',
+      menuOrder:  page.menuOrder != null ? String(page.menuOrder) : '',
+      showInMenu: page.showInMenu ?? true,
+      titleBlock: parseTitleBlock(page.titleBlock),
     });
     setEditingId(page.slug);
     setView('edit');
@@ -493,6 +712,22 @@ export default function AdminPagesPage() {
 
         <FilterBar active={filter} onChange={setFilter} counts={counts} />
 
+        {!menuSetUp && (
+          <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg border border-amber-200 bg-amber-50 text-sm">
+            <span className="text-amber-900">
+              The conference menu is still the fixed list. Set it up to add, rename, reorder,
+              hide or delete conference menu pages here.
+            </span>
+            <button
+              onClick={setUpConferenceMenu}
+              disabled={isPending}
+              className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 disabled:opacity-50 whitespace-nowrap"
+            >
+              {isPending ? 'Setting up…' : 'Set up conference menu'}
+            </button>
+          </div>
+        )}
+
         <div className="border rounded-xl overflow-hidden shadow-sm bg-white">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 border-b">
@@ -501,6 +736,7 @@ export default function AdminPagesPage() {
                 <th className="text-left px-4 py-3 font-medium text-slate-600">Title</th>
                 <th className="text-left px-4 py-3 font-medium text-slate-600">Status</th>
                 <th className="text-left px-4 py-3 font-medium text-slate-600">Featured</th>
+                <th className="text-left px-4 py-3 font-medium text-slate-600">Conference menu</th>
                 <th className="text-left px-4 py-3 font-medium text-slate-600">Actions</th>
               </tr>
             </thead>
@@ -511,6 +747,11 @@ export default function AdminPagesPage() {
                   <td className="px-4 py-3 font-medium text-slate-800">{page.title}</td>
                   <td className="px-4 py-3"><StatusBadge status={page.status} /></td>
                   <td className="px-4 py-3 text-slate-400">{page.featured ? '⭐' : '—'}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500">
+                    {page.slug.startsWith(CONFERENCE_PREFIX) && page.menuOrder != null
+                      ? `${page.menuOrder}. ${page.menuLabel || page.title}${page.showInMenu === false ? ' (hidden)' : ''}`
+                      : '—'}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
                       <button
@@ -531,7 +772,7 @@ export default function AdminPagesPage() {
               ))}
               {filteredPages.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
                     No pages found.
                   </td>
                 </tr>

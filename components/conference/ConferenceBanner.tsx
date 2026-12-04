@@ -4,11 +4,18 @@
 // date/location/theme lines.
 import { getPage } from '@/lib/getPage';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
+import { parseTitleBlock } from '@/lib/titleBlock';
+import TitleBand from '@/components/TitleBand';
 
 const DEFAULT_TITLE = '10th Opportunity Crudes Conference';
 
 export default async function ConferenceBanner() {
   const page = await getPage('conference');
+
+  // Once the banner page has a title block, it is shown instead of this
+  // fixed design (and may be left empty to hide the banner).
+  const titleBlock = parseTitleBlock(page?.titleBlock);
+  if (titleBlock) return <TitleBand block={titleBlock} heading="h2" />;
 
   return (
     <div className="bg-slate-50 border-b border-gray-200">

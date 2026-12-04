@@ -8,6 +8,8 @@
 import type { ContentItem } from '@/lib/getContent';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 import ArticleHeader from './ArticleHeader';
+import TitleBand from '@/components/TitleBand';
+import { parseTitleBlock } from '@/lib/titleBlock';
 
 type Props = {
   item:    ContentItem;
@@ -29,20 +31,29 @@ export default function ProtectedContentDetail({ item, before, after }: Props) {
   const isVideo       = item.topic === 'videos';
   const isWhitepaper  = item.topic === 'whitepapers';
 
+  // Articles with a title block show it as a band right under the site
+  // header; older ones keep the classic title (and date) in the article.
+  const titleBlock = parseTitleBlock(item.titleBlock);
+
   return (
-    <article className="max-w-4xl mx-auto px-4 py-10">
+    <>
+    {titleBlock && <TitleBand block={titleBlock} />}
+    <div className={`max-w-4xl mx-auto px-4 ${titleBlock ? 'pb-10' : 'py-10'}`}>
+    <article className={`max-w-4xl mx-auto px-4 ${titleBlock ? 'pt-6 pb-10' : 'py-10'}`}>
 
       {before}
 
-      {/* Title, date and main picture, arranged by the Title layout.
+      {/* Classic title, date and main picture, arranged by the Title layout.
           Videos show the player instead of the picture. */}
-      <ArticleHeader
-        title={item.title}
-        subtitle={item.date ? formatDate(item.date) : undefined}
-        imageUrl={isVideo ? null : item.imageUrl}
-        imagePosition={item.imagePosition}
-        titleLayout={item.titleLayout}
-      />
+      {!titleBlock && (
+        <ArticleHeader
+          title={item.title}
+          subtitle={item.date ? formatDate(item.date) : undefined}
+          imageUrl={isVideo ? null : item.imageUrl}
+          imagePosition={item.imagePosition}
+          titleLayout={item.titleLayout}
+        />
+      )}
 
       {/* Video player */}
       {isVideo && item.s3Key && (
@@ -109,5 +120,7 @@ export default function ProtectedContentDetail({ item, before, after }: Props) {
       {after}
 
     </article>
+    </div>
+    </>
   );
 }

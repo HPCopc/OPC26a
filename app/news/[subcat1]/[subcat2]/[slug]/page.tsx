@@ -47,7 +47,7 @@ export default async function NewsArticleDetailPage({ params }: Props) {
   if (path !== `/news/${subcat1}/${subcat2}/${slug}`) redirect(path);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-10">
+    <main>
       <ProtectedContentDetail item={item} />
     </main>
   );

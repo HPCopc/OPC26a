@@ -47,7 +47,7 @@ export default async function VideoDetailPage({ params }: Props) {
   if (path !== `/videos/${subcat1}/${slug}`) redirect(path);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-10">
+    <main>
       <ProtectedContentDetail item={item} />
     </main>
   );

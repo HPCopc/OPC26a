@@ -1,12 +1,15 @@
 import ConferenceBanner from '@/components/conference/ConferenceBanner';
 import ConferenceNav from '@/components/conference/ConferenceNav';
+import { getConferenceMenu } from '@/lib/getConferenceMenu';
 
-export default function ConferenceLayout({ children }: { children: React.ReactNode }) {
+// Each page sets its own width, so a page's title band can span the screen.
+export default async function ConferenceLayout({ children }: { children: React.ReactNode }) {
+  const { items } = await getConferenceMenu();
   return (
     <>
       <ConferenceBanner />
-      <ConferenceNav />
-      <div className="max-w-6xl mx-auto px-4 py-8">{children}</div>
+      <ConferenceNav items={items} />
+      {children}
     </>
   );
 }

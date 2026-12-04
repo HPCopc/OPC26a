@@ -50,7 +50,7 @@ export default async function WhitepaperDetailPage({ params }: Props) {
   if (path !== `/whitepapers/${slug}`) redirect(path);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-10">
+    <main>
       <ProtectedContentDetail item={item} />
     </main>
   );

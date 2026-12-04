@@ -54,7 +54,7 @@ export default async function Top10ArticleDetailPage({ params }: Props) {
   if (path !== `/top10/${subcat1}/${subcat2}/${slug}`) redirect(path);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-10">
+    <main>
       <ProtectedContentDetail
         item={item}
         before={<Top10NavBar items={current} currentId={item.id} />}

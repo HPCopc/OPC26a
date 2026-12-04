@@ -1,51 +1,54 @@
-// One page per conference menu item. Text comes from the admin-editable Page
-// record "conference-<section>" (Admin → Pages → conference → <section>).
-// Until that record is published, the starter text below is shown.
+// One page per conference menu item: the Page record "conference-<section>"
+// (Admin → Page Manager). Before the menu is set up, the fixed sections show
+// starter text until their record is published (see lib/conference.ts).
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getPage } from '@/lib/getPage';
+import { getConferenceMenu } from '@/lib/getConferenceMenu';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
-import { CONFERENCE_SECTIONS } from '@/lib/taxonomy';
-
-const STARTER_TEXT: Record<string, string> = {
-  about:
-    '<p>The Opportunity Crudes Conference has brought together refiners, crude traders, technology providers, policymakers and technical experts since 2008. The 10th conference takes place April 5–6, 2027 in Houston, TX (US).</p>' +
-    '<p>This year’s theme is “Leveraging AI and ML to Navigate Crude Market Uncertainty: Optimizing Crude Procurement, Quality Management, and Refinery Operations.”</p>',
-  agenda:       '<p>The conference agenda will be posted here.</p>',
-  abstracts:    '<p>Information on submitting abstracts will be posted here.</p>',
-  speakers:     '<p>Speakers will be announced here.</p>',
-  qa:           '<p>Answers to common questions about the conference will be posted here.</p>',
-  registration: '<p>Registration details will be available here soon.</p>',
-  sponsorships: '<p>Sponsorship opportunities will be posted here.</p>',
-  venue:        '<p>Houston, TX (US). Venue details will be announced here.</p>',
-  testimonials: '<p>Comments from attendees of past Opportunity Crudes Conferences will be posted here.</p>',
-};
+import { STARTER_TEXT } from '@/lib/conference';
+import { parseTitleBlock } from '@/lib/titleBlock';
+import TitleBand from '@/components/TitleBand';
 
 type Props = { params: Promise<{ section: string }> };
 
-const findSection = (slug: string) => CONFERENCE_SECTIONS.find((s) => s.slug === slug);
+async function load(section: string) {
+  const [page, menu] = await Promise.all([getPage(`conference-${section}`), getConferenceMenu()]);
+  const menuItem = menu.items.find(i => i.slug === section);
+  // After setup only real pages exist; before it, the fixed sections too.
+  if (!page && (menu.setUp || !menuItem)) return null;
+  return { page, label: menuItem?.label ?? page?.title ?? section };
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { section } = await params;
-  const item = findSection(section);
-  return { title: `${item?.label ?? 'Conference'} | Opportunity Crudes Conference 2027` };
+  const found = await load(section);
+  return { title: `${found?.page?.title ?? found?.label ?? 'Conference'} | Opportunity Crudes Conference 2027` };
 }
 
 export default async function ConferenceSectionPage({ params }: Props) {
   const { section } = await params;
-  const item = findSection(section);
-  if (!item) notFound();
+  const found = await load(section);
+  if (!found) notFound();
 
-  const page = await getPage(`conference-${section}`);
+  const { page, label } = found;
   const html = page?.intro ?? STARTER_TEXT[section] ?? '';
+  const titleBlock = parseTitleBlock(page?.titleBlock);
 
   return (
-    <article>
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">{page?.title ?? item.label}</h1>
-      <div
-        className="text-gray-700 leading-relaxed space-y-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:text-lg [&_h3]:font-semibold [&_a]:text-blue-700 [&_a]:underline"
-        dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
-      />
-    </article>
+    <>
+      {titleBlock && <TitleBand block={titleBlock} />}
+      <div className="max-w-6xl mx-auto px-4 py-8">
+        <article>
+          {!titleBlock && (
+            <h1 className="text-3xl font-bold text-gray-900 mb-6">{page?.title ?? label}</h1>
+          )}
+          <div
+            className="text-gray-700 leading-relaxed space-y-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:text-lg [&_h3]:font-semibold [&_a]:text-blue-700 [&_a]:underline"
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
+          />
+        </article>
+      </div>
+    </>
   );
 }

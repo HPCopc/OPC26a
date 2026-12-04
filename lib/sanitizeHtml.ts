@@ -51,6 +51,8 @@ const OPTIONS: sanitize.IOptions = {
 export function isImageSrc(src: string | null | undefined): boolean {
   if (!src) return false;
   if (isSiteImageUrl(src)) return true;
+  // A picture in the site's own public folder, e.g. /drop1.png
+  if (/^\/[A-Za-z0-9][A-Za-z0-9._\/-]*\.(png|jpe?g|gif|webp|svg)$/i.test(src) && !src.includes('..')) return true;
   try {
     return new URL(src).protocol === 'https:';
   } catch {

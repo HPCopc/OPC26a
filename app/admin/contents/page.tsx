@@ -9,6 +9,10 @@ import { isImageSrc } from '@/lib/sanitizeHtml';
 import ImageUploadField from '@/components/admin/ImageUploadField';
 import { toImagePosition } from '@/lib/imagePosition';
 import { TITLE_LAYOUTS, toTitleLayout } from '@/lib/titleLayout';
+import TitleBlockEditor from '@/components/admin/TitleBlockEditor';
+import {
+  type TitleBlock, emptyTitleBlock, parseTitleBlock, serializeTitleBlock,
+} from '@/lib/titleBlock';
 import { contentPath } from '@/lib/contentPath';
 
 const client = generateClient<Schema>({ authMode: 'userPool' });
@@ -71,6 +75,8 @@ const emptyForm = {
   imageUrl:        '',
   imagePosition:   'center',
   titleLayout:     'image-above' as string,
+  // New articles use the title block; null = classic title (older articles).
+  titleBlock:      emptyTitleBlock() as TitleBlock | null,
   seo: '{"metaTitle": "", "metaDescription": "", "ogTitle": "", "ogDescription": ""}',
   location:        '',
   eventDate:       '',
@@ -148,7 +154,28 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
   const topicOptions = isEdit ? TOPICS.filter(t => !PUBLIC_TOPICS.includes(t)) : TOPICS;
 
   function handleTitleChange(title: string) {
-    setForm({ ...form, title, slug: isEdit ? form.slug : slugify(title) });
+    // Keep the title block's text following the Title until it's edited separately.
+    const tb = form.titleBlock;
+    const follow = tb && (tb.text.trim() === '' || tb.text === form.title);
+    setForm({
+      ...form,
+      title,
+      slug: isEdit ? form.slug : slugify(title),
+      titleBlock: follow ? { ...tb, text: title } : tb,
+    });
+  }
+
+  /** Start a title block from the classic title, picture and layout. */
+  function switchToTitleBlock() {
+    const b = emptyTitleBlock();
+    b.text = form.title;
+    if (form.imageUrl && form.titleLayout !== 'title-only') {
+      b.imageUrl = form.imageUrl;
+      b.placement = form.titleLayout === 'image-right' ? 'right'
+        : form.titleLayout === 'title-over' ? 'full'
+        : 'left';
+    }
+    setForm({ ...form, titleBlock: b });
   }
 
   return (
@@ -256,7 +283,7 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
           </Field>
         </div>
 
-        <Field label="Image" hint="Shown on the article's card in listings (a wide 16:9 frame, as in the preview) and at the top of the article, arranged by Title layout below. Best size: about 1600 × 900 pixels (JPG, PNG, GIF or WebP, up to 10 MB). The whole image is always shown, never cropped, except with Title over image. Uploading the same picture again reuses the one already stored.">
+        <Field label="Image" hint="The card picture in listings (a wide 16:9 frame, as in the preview). Best size: about 1600 × 900 pixels (JPG, PNG, GIF or WebP, up to 10 MB); the whole image is shown, never cropped. With the classic title it is also shown at the top of the article. The title block below has its own image. Uploading the same picture again reuses the one already stored.">
           <ImageUploadField
             value={form.imageUrl}
             onChange={url => setForm({ ...form, imageUrl: url })}
@@ -266,29 +293,72 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
           />
         </Field>
 
-        {form.imageUrl && (
-          <Field label="Title layout" hint="How the title and picture are arranged at the top of the article. The picture area is about 30% of the screen height. On phones, Image left and Image right show the picture above the title.">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {TITLE_LAYOUTS.map(l => (
-                <button
-                  key={l.value}
-                  type="button"
-                  onClick={() => setForm({ ...form, titleLayout: l.value })}
-                  className={`text-left px-3 py-2 rounded border text-sm ${form.titleLayout === l.value
-                    ? 'border-slate-800 bg-slate-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
-                >
-                  <span className="font-medium block">{l.label}</span>
-                  <span className={`text-xs ${form.titleLayout === l.value ? 'text-slate-200' : 'text-slate-400'}`}>{l.hint}</span>
-                </button>
-              ))}
-            </div>
-          </Field>
-        )}
 
         <div className="flex gap-6">
           <Toggle label="Published" checked={form.isPublished} onChange={v => setForm({ ...form, isPublished: v })} />
         </div>
+      </section>
+
+      {/* ── Title block ── */}
+      <section className="border rounded-xl p-5 bg-white shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">Title block</h2>
+          {form.titleBlock && (
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, titleBlock: null })}
+              className="text-xs text-slate-500 hover:underline"
+            >
+              Use the classic title instead
+            </button>
+          )}
+        </div>
+        {form.titleBlock ? (
+          <>
+            <p className="text-xs text-slate-500">
+              A gray band right under the site header, the size of the conference banner.
+              Any part left empty takes no space. The Title above is still used for cards,
+              the browser tab and search; type a date into the title text if you want one shown.
+            </p>
+            <TitleBlockEditor
+              value={form.titleBlock}
+              onChange={titleBlock => setForm({ ...form, titleBlock })}
+              pageTitle={form.title}
+            />
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              This article uses the classic title (title, date and picture inside the article).
+            </p>
+            <button
+              type="button"
+              onClick={switchToTitleBlock}
+              className="px-4 py-2 text-sm rounded-lg border border-slate-300 bg-white hover:bg-slate-50"
+            >
+              Switch to title block
+            </button>
+            {form.imageUrl && (
+              <Field label="Title layout" hint="How the title and picture are arranged at the top of the article. The picture area is about 30% of the screen height. On phones, Image left and Image right show the picture above the title.">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {TITLE_LAYOUTS.map(l => (
+                    <button
+                      key={l.value}
+                      type="button"
+                      onClick={() => setForm({ ...form, titleLayout: l.value })}
+                      className={`text-left px-3 py-2 rounded border text-sm ${form.titleLayout === l.value
+                        ? 'border-slate-800 bg-slate-800 text-white'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+                    >
+                      <span className="font-medium block">{l.label}</span>
+                      <span className={`text-xs ${form.titleLayout === l.value ? 'text-slate-200' : 'text-slate-400'}`}>{l.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            )}
+          </>
+        )}
       </section>
 
       {/* ── Full body ── */}
@@ -483,6 +553,7 @@ export default function AdminContentPage() {
           imageUrl:    form.imageUrl || undefined,
           imagePosition: form.imagePosition,
           titleLayout: form.titleLayout,
+          titleBlock:  serializeTitleBlock(form.titleBlock) ?? undefined,
           seo:         seo.value,
           location:    form.location || undefined,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : undefined,
@@ -583,6 +654,8 @@ export default function AdminContentPage() {
           imageUrl:    form.imageUrl || null,
           imagePosition: form.imagePosition,
           titleLayout: form.titleLayout,
+          // null switches the article back to the classic title
+          titleBlock:  serializeTitleBlock(form.titleBlock),
           seo:         seo.value ?? null,
           location:    form.location || null,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : null,
@@ -696,6 +769,7 @@ export default function AdminContentPage() {
       imageUrl:    item.imageUrl ?? '',
       imagePosition: toImagePosition(item.imagePosition),
       titleLayout: toTitleLayout(item.titleLayout),
+      titleBlock:  parseTitleBlock(item.titleBlock),
       seo:         normalizeSeo(item.seo),
       location:    item.location ?? '',
       eventDate:   item.eventDate ? toLocalDateTimeInput(item.eventDate) : '',

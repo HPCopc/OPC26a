@@ -6,6 +6,8 @@
 import type { ContentItem } from '@/lib/getContent';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 import ArticleHeader from './ArticleHeader';
+import TitleBand from '@/components/TitleBand';
+import { parseTitleBlock } from '@/lib/titleBlock';
 
 type Props = {
   item: ContentItem;
@@ -38,16 +40,24 @@ export default function PublicContentDetail({ item }: Props) {
   const isEvent    = item.topic === 'events';
   const isResource = item.topic === 'resources';
 
-  return (
-    <article className="max-w-4xl mx-auto px-4 py-10">
+  // Articles with a title block show it as a band right under the site
+  // header; older ones keep the classic title inside the article.
+  const titleBlock = parseTitleBlock(item.titleBlock);
 
-      {/* Title and main picture, arranged by the article's Title layout */}
-      <ArticleHeader
-        title={item.title}
-        imageUrl={item.imageUrl}
-        imagePosition={item.imagePosition}
-        titleLayout={item.titleLayout}
-      />
+  return (
+    <>
+    {titleBlock && <TitleBand block={titleBlock} />}
+    <div className={`max-w-4xl mx-auto px-4 ${titleBlock ? 'pb-10' : 'py-10'}`}>
+    <article className={`max-w-4xl mx-auto px-4 ${titleBlock ? 'pt-6 pb-10' : 'py-10'}`}>
+
+      {!titleBlock && (
+        <ArticleHeader
+          title={item.title}
+          imageUrl={item.imageUrl}
+          imagePosition={item.imagePosition}
+          titleLayout={item.titleLayout}
+        />
+      )}
 
       {/* Event meta box — date & location */}
       {isEvent && (item.eventDate || item.date || item.location) && (
@@ -127,5 +137,7 @@ export default function PublicContentDetail({ item }: Props) {
       )}
 
     </article>
+    </div>
+    </>
   );
 }

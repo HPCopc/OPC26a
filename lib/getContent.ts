@@ -39,6 +39,7 @@ export type ContentItem = {
   imageUrl:    string | null;
   imagePosition: string | null;
   titleLayout: string | null;
+  titleBlock:  string | null;
   s3Key:       string | null;
   fileKey:     string | null;
   location:    string | null;
@@ -69,6 +70,7 @@ function mapMeta(raw: any, bodyData?: { body?: string | null; s3Key?: string | n
     imageUrl:    raw.imageUrl   ?? null,
     imagePosition: raw.imagePosition ?? null,
     titleLayout: raw.titleLayout ?? null,
+    titleBlock:  raw.titleBlock ?? null,
     s3Key:       bodyData?.s3Key   ?? null,
     fileKey:     bodyData?.fileKey ?? null,
     location:    raw.location   ?? null,

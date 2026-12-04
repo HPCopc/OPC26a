@@ -30,7 +30,23 @@ export type PageRecord = {
   title: string;
   intro: string | null;
   status: 'draft' | 'published' | null;
+  menuLabel:  string | null;
+  menuOrder:  number | null;
+  showInMenu: boolean | null;
+  titleBlock: string | null;
 };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const toPageRecord = (p: any): PageRecord => ({
+  slug:       p.slug,
+  title:      p.title,
+  intro:      p.intro ?? null,
+  status:     (p.status as PageRecord['status']) ?? null,
+  menuLabel:  p.menuLabel ?? null,
+  menuOrder:  p.menuOrder ?? null,
+  showInMenu: p.showInMenu ?? null,
+  titleBlock: p.titleBlock ?? null,
+});
 
 /**
  * Fetch a single Page record by slug.
@@ -51,15 +67,7 @@ export const getPage = cache(async (slug: string): Promise<PageRecord | null> =>
 
 if (errors?.length || !data) return null;
 
-const page = data;
-
-return {
-
-  slug: page.slug,
-  title: page.title,
-  intro: page.intro ?? null,
-  status: (page.status as PageRecord['status']) ?? null,
-};
+return toPageRecord(data);
  
   } catch (err) {
     console.error(`[getPage] Failed to fetch page with slug "${slug}":`, err);
@@ -88,13 +96,7 @@ export const getPagesByPrefix = cache(async (prefix: string): Promise<PageRecord
 
     return data
       .filter((p): p is NonNullable<typeof p> => p != null)
-      .map((p) => ({
-
-        slug: p.slug,
-        title: p.title,
-        intro: p.intro ?? null,
-        status: (p.status as PageRecord['status']) ?? null,
-      }))
+      .map(toPageRecord)
       .sort((a, b) => a.slug.localeCompare(b.slug)); // consistent ordering
   } catch (err) {
     console.error(`[getPagesByPrefix] Failed for prefix "${prefix}":`, err);

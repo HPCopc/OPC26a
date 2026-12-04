@@ -73,4 +73,6 @@ main {
 .rich-text h1 { font-size: 1.5rem;  font-weight: 700; }
 .rich-text h2 { font-size: 1.25rem; font-weight: 700; }
 .rich-text h3 { font-size: 1.1rem;  font-weight: 700; }
+.prose img, .rich-text img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.ProseMirror img.ProseMirror-selectednode { outline: 3px solid #00a86b; }
 .rich-text blockquote { border-left: 3px solid #d1d5db; padding-left: 1em; color: #4b5563; }

@@ -5,7 +5,8 @@ import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '@/amplify/data/resource';
 import { TOPICS, getSubcat1, getSubcat2, topicSubcat1Key, topicSubcat2Key, type TaxonomyItem } from '@/lib/taxonomy';
 import { useMessage } from '@/lib/utils';
-import { isHttpsUrl } from '@/lib/imageHosts';
+import { isImageSrc } from '@/lib/sanitizeHtml';
+import ImageUploadField from '@/components/admin/ImageUploadField';
 import { contentPath } from '@/lib/contentPath';
 
 const client = generateClient<Schema>({ authMode: 'userPool' });
@@ -249,15 +250,14 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
               onChange={e => setForm({ ...form, date: e.target.value })}
             />
           </Field>
-          <Field label="Image URL">
-            <input
-              className="w-full border rounded px-3 py-2 text-sm"
-              placeholder="https://..."
-              value={form.imageUrl}
-              onChange={e => setForm({ ...form, imageUrl: e.target.value })}
-            />
-          </Field>
         </div>
+
+        <Field label="Image" hint="Shown at the top of the article and on its card in listings.">
+          <ImageUploadField
+            value={form.imageUrl}
+            onChange={url => setForm({ ...form, imageUrl: url })}
+          />
+        </Field>
 
         <div className="flex gap-6">
           <Toggle label="Published" checked={form.isPublished} onChange={v => setForm({ ...form, isPublished: v })} />
@@ -418,8 +418,8 @@ export default function AdminContentPage() {
       showMessage('❌ Topic, Title, Slug and Date are required');
       return;
     }
-    if (form.imageUrl && !isHttpsUrl(form.imageUrl)) {
-      showMessage('❌ Image URL must be a full https:// link');
+    if (form.imageUrl && !isImageSrc(form.imageUrl)) {
+      showMessage('❌ Image must be uploaded or a full https:// link');
       return;
     }
     const seo = parseSeo(form.seo);
@@ -520,8 +520,8 @@ export default function AdminContentPage() {
       showMessage('❌ Title and Date are required');
       return;
     }
-    if (form.imageUrl && !isHttpsUrl(form.imageUrl)) {
-      showMessage('❌ Image URL must be a full https:// link');
+    if (form.imageUrl && !isImageSrc(form.imageUrl)) {
+      showMessage('❌ Image must be uploaded or a full https:// link');
       return;
     }
     const seo = parseSeo(form.seo);

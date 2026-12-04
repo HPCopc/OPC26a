@@ -10,6 +10,7 @@
  */
 
 import sanitize from 'sanitize-html';
+import { isSiteImageUrl } from './siteImagePaths';
 
 const OPTIONS: sanitize.IOptions = {
   allowedTags: [
@@ -17,13 +18,17 @@ const OPTIONS: sanitize.IOptions = {
     'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'code', 'pre', 'blockquote',
     'ul', 'ol', 'li',
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-    'a',
+    'a', 'img',
   ],
   allowedAttributes: {
     a: ['href', 'target', 'rel'],
+    img: ['src', 'alt', 'title'],
   },
   allowedSchemes: ['http', 'https', 'mailto', 'tel'],
   allowProtocolRelative: false,
+  // Images: ones uploaded from the dashboard, or any https image.
+  exclusiveFilter: (frame) =>
+    frame.tag === 'img' && !isImageSrc(frame.attribs.src),
   transformTags: {
     // Links to other sites open in a new tab (without a handle on this
     // window); links within the site stay in the same tab. Decided here
@@ -38,6 +43,20 @@ const OPTIONS: sanitize.IOptions = {
     },
   },
 };
+
+/**
+ * An image address that's safe to show: one uploaded from the dashboard
+ * (/api/image/site-images/...) or any https URL.
+ */
+export function isImageSrc(src: string | null | undefined): boolean {
+  if (!src) return false;
+  if (isSiteImageUrl(src)) return true;
+  try {
+    return new URL(src).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 /** http(s) links leave the site; paths, anchors, mailto: and tel: don't. */
 export function isExternalHref(href: string | null | undefined): boolean {

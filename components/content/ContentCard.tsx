@@ -3,8 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { sanitizeHtml } from '@/lib/sanitizeHtml';
-import { isHttpsUrl, isOptimizedImageUrl } from '@/lib/imageHosts';
+import { sanitizeHtml, isImageSrc } from '@/lib/sanitizeHtml';
+import { isOptimizedImageUrl } from '@/lib/imageHosts';
 import { contentPath } from '@/lib/contentPath';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -87,7 +87,7 @@ function Thumbnail({
   // unconfigured hosts and would take the whole listing down with it.
   const [failed, setFailed] = useState(false);
   const imgClass = "object-cover transition-transform duration-300 group-hover:scale-105";
-  const showImage = url && isHttpsUrl(url) && !failed;
+  const showImage = url && isImageSrc(url) && !failed;
 
   return (
     <div className="relative w-full aspect-[16/9] bg-slate-100 overflow-hidden rounded-t-md flex-shrink-0">

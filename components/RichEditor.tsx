@@ -4,7 +4,9 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
-import { useEffect } from 'react';
+import Image from '@tiptap/extension-image';
+import { useEffect, useRef, useState } from 'react';
+import { uploadSiteImage } from '@/lib/siteImages';
 
 interface RichEditorProps {
   value: string;           // HTML string
@@ -18,6 +20,7 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
       // No target/rel here: sanitizeHtml decides new-tab per link at render.
       Link.configure({ openOnClick: false, HTMLAttributes: { target: null, rel: null } }),
       Placeholder.configure({ placeholder: 'Write page content here...' }),
+      Image.configure({ inline: false }),
     ],
     content: value,
     onUpdate: ({ editor }) => {
@@ -31,6 +34,27 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
       editor.commands.setContent(value);
     }
   }, [value]);
+
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function insertImage(file: File) {
+    if (!editor) return;
+    setUploading(true);
+    try {
+      const src = await uploadSiteImage(file);
+      const alt = window.prompt(
+        'Describe the image for people who cannot see it (optional):',
+        ''
+      ) ?? '';
+      editor.chain().focus().setImage({ src, alt: alt.trim() || undefined }).run();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'The image could not be uploaded.');
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  }
 
   if (!editor) return null;
 
@@ -100,6 +124,20 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
           active={false} title="Remove Link">
           🔗✕
         </ToolbarButton>
+
+        <div className="w-px bg-gray-300 mx-1" />
+
+        <ToolbarButton onClick={() => { if (!uploading) fileInput.current?.click(); }}
+          active={false} title="Upload an image">
+          {uploading ? 'Uploading…' : '🖼 Image'}
+        </ToolbarButton>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/jpeg,image/png,image/gif,image/webp"
+          className="hidden"
+          onChange={e => { const f = e.target.files?.[0]; if (f) insertImage(f); }}
+        />
 
         <div className="w-px bg-gray-300 mx-1" />
 

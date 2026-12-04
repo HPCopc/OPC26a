@@ -1,6 +1,7 @@
 import { defineBackend } from '@aws-amplify/backend';
 import { auth } from './auth/resource';
 import { data } from './data/resource';
+import { storage } from './storage/resource';
 import { postConfirmation } from './functions/post-confirmation/resource';
 import { adminUsers } from './functions/adminUsers/resource';
 import { HttpApi, HttpMethod, CorsHttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
@@ -12,6 +13,7 @@ import { Stack } from 'aws-cdk-lib';
 const backend = defineBackend({
   auth,
   data,
+  storage,
   postConfirmation,
   adminUsers,
 });

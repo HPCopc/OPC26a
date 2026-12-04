@@ -87,6 +87,7 @@ const schema = a.schema({
     authorId:        a.string(),
     imageUrl:        a.string(),
     imagePosition:   a.string(),   // "center" (default) | "left" | "right"
+    titleLayout:     a.string(),   // see lib/titleLayout.ts; empty = "image-above"
     seo:             a.string(),
     location:        a.string(),
     eventDate:       a.datetime(),
@@ -204,6 +205,7 @@ const schema = a.schema({
     isPublished: a.boolean(),
     imageUrl:    a.string(),
     imagePosition: a.string(),
+    titleLayout: a.string(),
     location:    a.string(),
     eventDate:   a.string(),
   }),

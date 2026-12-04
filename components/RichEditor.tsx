@@ -42,7 +42,8 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
     if (!editor) return;
     setUploading(true);
     try {
-      const src = await uploadSiteImage(file);
+      const { url: src, reused } = await uploadSiteImage(file);
+      if (reused) window.alert('This picture was already uploaded, so the existing one is used.');
       const alt = window.prompt(
         'Describe the image for people who cannot see it (optional):',
         ''

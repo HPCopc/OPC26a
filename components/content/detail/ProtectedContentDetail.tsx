@@ -7,7 +7,7 @@
 
 import type { ContentItem } from '@/lib/getContent';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
-import { imagePositionClass } from '@/lib/imagePosition';
+import ArticleHeader from './ArticleHeader';
 
 type Props = {
   item:    ContentItem;
@@ -34,28 +34,15 @@ export default function ProtectedContentDetail({ item, before, after }: Props) {
 
       {before}
 
-      {/* Hero image — skip for videos */}
-      {item.imageUrl && !isVideo && (
-        // 16:9 frame; the whole image shows (never cropped), with gray at
-        // the sides or top/bottom when its shape differs.
-        <div className="mb-8 aspect-[16/9] bg-slate-100 rounded-lg overflow-hidden">
-          <img
-            src={item.imageUrl}
-            alt={item.title}
-            className={`w-full h-full object-contain ${imagePositionClass(item.imagePosition)}`}
-          />
-        </div>
-      )}
-
-      {/* Title */}
-      <h1 className="text-3xl font-bold text-gray-900 mb-2">
-        {item.title}
-      </h1>
-
-      {/* Date */}
-      {item.date && (
-        <p className="text-sm text-gray-500 mb-6">{formatDate(item.date)}</p>
-      )}
+      {/* Title, date and main picture, arranged by the Title layout.
+          Videos show the player instead of the picture. */}
+      <ArticleHeader
+        title={item.title}
+        subtitle={item.date ? formatDate(item.date) : undefined}
+        imageUrl={isVideo ? null : item.imageUrl}
+        imagePosition={item.imagePosition}
+        titleLayout={item.titleLayout}
+      />
 
       {/* Video player */}
       {isVideo && item.s3Key && (

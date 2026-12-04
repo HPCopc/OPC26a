@@ -8,6 +8,7 @@ import { useMessage } from '@/lib/utils';
 import { isImageSrc } from '@/lib/sanitizeHtml';
 import ImageUploadField from '@/components/admin/ImageUploadField';
 import { toImagePosition } from '@/lib/imagePosition';
+import { TITLE_LAYOUTS, toTitleLayout } from '@/lib/titleLayout';
 import { contentPath } from '@/lib/contentPath';
 
 const client = generateClient<Schema>({ authMode: 'userPool' });
@@ -69,6 +70,7 @@ const emptyForm = {
   isPublished:     true,
   imageUrl:        '',
   imagePosition:   'center',
+  titleLayout:     'image-above' as string,
   seo: '{"metaTitle": "", "metaDescription": "", "ogTitle": "", "ogDescription": ""}',
   location:        '',
   eventDate:       '',
@@ -254,14 +256,35 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
           </Field>
         </div>
 
-        <Field label="Image" hint="Shown at the top of the article and on its card in listings, in a wide 16:9 frame. Best size: 1600 × 900 pixels (JPG, PNG, GIF or WebP, up to 10 MB). The whole image is always shown, never cropped: a square or tall image fits inside the frame with gray space beside it. Use Position to place it at the left, center or right.">
+        <Field label="Image" hint="Shown on the article's card in listings (a wide 16:9 frame, as in the preview) and at the top of the article, arranged by Title layout below. Best size: about 1600 × 900 pixels (JPG, PNG, GIF or WebP, up to 10 MB). The whole image is always shown, never cropped, except with Title over image. Uploading the same picture again reuses the one already stored.">
           <ImageUploadField
             value={form.imageUrl}
             onChange={url => setForm({ ...form, imageUrl: url })}
             position={form.imagePosition}
             onPositionChange={pos => setForm({ ...form, imagePosition: pos })}
+            showPosition={form.titleLayout === 'image-above' || form.titleLayout === 'image-below'}
           />
         </Field>
+
+        {form.imageUrl && (
+          <Field label="Title layout" hint="How the title and picture are arranged at the top of the article. The picture area is about 30% of the screen height. On phones, Image left and Image right show the picture above the title.">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {TITLE_LAYOUTS.map(l => (
+                <button
+                  key={l.value}
+                  type="button"
+                  onClick={() => setForm({ ...form, titleLayout: l.value })}
+                  className={`text-left px-3 py-2 rounded border text-sm ${form.titleLayout === l.value
+                    ? 'border-slate-800 bg-slate-800 text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+                >
+                  <span className="font-medium block">{l.label}</span>
+                  <span className={`text-xs ${form.titleLayout === l.value ? 'text-slate-200' : 'text-slate-400'}`}>{l.hint}</span>
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
 
         <div className="flex gap-6">
           <Toggle label="Published" checked={form.isPublished} onChange={v => setForm({ ...form, isPublished: v })} />
@@ -459,6 +482,7 @@ export default function AdminContentPage() {
           isPublished: form.isPublished,
           imageUrl:    form.imageUrl || undefined,
           imagePosition: form.imagePosition,
+          titleLayout: form.titleLayout,
           seo:         seo.value,
           location:    form.location || undefined,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : undefined,
@@ -558,6 +582,7 @@ export default function AdminContentPage() {
           isPublished: form.isPublished,
           imageUrl:    form.imageUrl || null,
           imagePosition: form.imagePosition,
+          titleLayout: form.titleLayout,
           seo:         seo.value ?? null,
           location:    form.location || null,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : null,
@@ -670,6 +695,7 @@ export default function AdminContentPage() {
       isPublished: item.isPublished ?? true,
       imageUrl:    item.imageUrl ?? '',
       imagePosition: toImagePosition(item.imagePosition),
+      titleLayout: toTitleLayout(item.titleLayout),
       seo:         normalizeSeo(item.seo),
       location:    item.location ?? '',
       eventDate:   item.eventDate ? toLocalDateTimeInput(item.eventDate) : '',

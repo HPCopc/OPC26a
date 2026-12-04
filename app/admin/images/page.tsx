@@ -71,10 +71,13 @@ function formatSize(bytes?: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** "1733300000000-ab12cd-chart.png" → "chart.png" */
+/**
+ * The name the file had when uploaded:
+ * "<32-hex fingerprint>-chart.png" or "1733300000000-ab12cd-chart.png" → "chart.png"
+ */
 function displayName(path: string) {
   const file = path.slice(SITE_IMAGE_PREFIX.length);
-  return file.replace(/^\d+-[a-z0-9]+-/, '');
+  return file.replace(/^[0-9a-f]{32}-/, '').replace(/^\d+-[a-z0-9]+-/, '');
 }
 
 export default function AdminImagesPage() {

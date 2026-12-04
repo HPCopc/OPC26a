@@ -38,6 +38,7 @@ export type ContentItem = {
   isPublic:    boolean;  // derived from topic — true if events or resource
   imageUrl:    string | null;
   imagePosition: string | null;
+  titleLayout: string | null;
   s3Key:       string | null;
   fileKey:     string | null;
   location:    string | null;
@@ -67,6 +68,7 @@ function mapMeta(raw: any, bodyData?: { body?: string | null; s3Key?: string | n
     isPublic:    PUBLIC_TOPICS.includes(raw.topic),  // ← derived, not from DB
     imageUrl:    raw.imageUrl   ?? null,
     imagePosition: raw.imagePosition ?? null,
+    titleLayout: raw.titleLayout ?? null,
     s3Key:       bodyData?.s3Key   ?? null,
     fileKey:     bodyData?.fileKey ?? null,
     location:    raw.location   ?? null,

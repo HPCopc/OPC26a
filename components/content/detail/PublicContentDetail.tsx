@@ -5,7 +5,7 @@
 
 import type { ContentItem } from '@/lib/getContent';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
-import { imagePositionClass } from '@/lib/imagePosition';
+import ArticleHeader from './ArticleHeader';
 
 type Props = {
   item: ContentItem;
@@ -41,23 +41,13 @@ export default function PublicContentDetail({ item }: Props) {
   return (
     <article className="max-w-4xl mx-auto px-4 py-10">
 
-      {/* Hero image */}
-      {item.imageUrl && (
-        // 16:9 frame; the whole image shows (never cropped), with gray at
-        // the sides or top/bottom when its shape differs.
-        <div className="mb-8 aspect-[16/9] bg-slate-100 rounded-lg overflow-hidden">
-          <img
-            src={item.imageUrl}
-            alt={item.title}
-            className={`w-full h-full object-contain ${imagePositionClass(item.imagePosition)}`}
-          />
-        </div>
-      )}
-
-      {/* Title */}
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">
-        {item.title}
-      </h1>
+      {/* Title and main picture, arranged by the article's Title layout */}
+      <ArticleHeader
+        title={item.title}
+        imageUrl={item.imageUrl}
+        imagePosition={item.imagePosition}
+        titleLayout={item.titleLayout}
+      />
 
       {/* Event meta box — date & location */}
       {isEvent && (item.eventDate || item.date || item.location) && (

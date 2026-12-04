@@ -20,6 +20,7 @@ export default async function Top10Page() {
     date:     item.date,
     excerpt:  item.intro ?? undefined,
     imageUrl: item.imageUrl ?? undefined,
+    imagePosition: item.imagePosition ?? undefined,
     subcat1:  item.subcat1 ?? undefined,
     subcat2:  item.subcat2 ?? undefined,
   }));

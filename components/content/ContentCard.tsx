@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { sanitizeHtml, isImageSrc } from '@/lib/sanitizeHtml';
 import { isOptimizedImageUrl } from '@/lib/imageHosts';
+import { imagePositionClass } from '@/lib/imagePosition';
 import { contentPath } from '@/lib/contentPath';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -25,6 +26,7 @@ export interface ContentCardItem {
   topic:     ContentType;       // schema: topic
   excerpt?:  string;            // derived from body via extractFirstParagraph()
   imageUrl?: string;            // schema: imageUrl
+  imagePosition?: string;       // schema: imagePosition
   date:      string;            // schema: date — YYYY-MM-DD
   subcat1?:  string | null;
   subcat2?:  string | null;
@@ -75,10 +77,12 @@ function TypeBadge({ topic }: { topic: ContentType }) {
 
 function Thumbnail({
   url,
+  position,
   title,
   topic,
 }: {
   url?: string | null;
+  position?: string | null;
   title: string;
   topic: ContentType;
 }) {
@@ -86,7 +90,7 @@ function Thumbnail({
   // https host renders as a plain <img>, since next/image throws on
   // unconfigured hosts and would take the whole listing down with it.
   const [failed, setFailed] = useState(false);
-  const imgClass = "object-cover transition-transform duration-300 group-hover:scale-105";
+  const imgClass = `object-contain ${imagePositionClass(position)} transition-transform duration-300 group-hover:scale-105`;
   const showImage = url && isImageSrc(url) && !failed;
 
   return (
@@ -196,7 +200,7 @@ export default function ContentCard({ item, compact = false, className = "" }: C
       {/* Thumbnail */}
   
       {!compact && (
-        <Thumbnail url={item.imageUrl} title={item.title.replace(/<[^>]*>/g, "")} topic={item.topic} />
+        <Thumbnail url={item.imageUrl} position={item.imagePosition} title={item.title.replace(/<[^>]*>/g, "")} topic={item.topic} />
       )}
 
       {/* Body */}

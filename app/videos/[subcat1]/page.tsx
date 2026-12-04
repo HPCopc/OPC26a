@@ -31,6 +31,7 @@ export default async function VideoSubcat1Page({ params }: Props) {
     date:    item.date,
     excerpt: item.intro ?? undefined,
     imageUrl: item.imageUrl ?? undefined,
+    imagePosition: item.imagePosition ?? undefined,
     subcat1: item.subcat1 ?? undefined,
   }));
 
@@ -86,6 +87,7 @@ export default async function VideoSubcat1Page({ params }: Props) {
               date:    item.date,
               excerpt: item.intro ?? undefined,
               imageUrl: item.imageUrl ?? undefined,
+              imagePosition: item.imagePosition ?? undefined,
               subcat1: item.subcat1 ?? undefined,
             })),
             nextToken: nextNext,

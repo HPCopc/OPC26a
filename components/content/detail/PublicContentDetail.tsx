@@ -5,6 +5,7 @@
 
 import type { ContentItem } from '@/lib/getContent';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
+import { imagePositionClass } from '@/lib/imagePosition';
 
 type Props = {
   item: ContentItem;
@@ -42,11 +43,13 @@ export default function PublicContentDetail({ item }: Props) {
 
       {/* Hero image */}
       {item.imageUrl && (
-        <div className="mb-8">
+        // 16:9 frame; the whole image shows (never cropped), with gray at
+        // the sides or top/bottom when its shape differs.
+        <div className="mb-8 aspect-[16/9] bg-slate-100 rounded-lg overflow-hidden">
           <img
             src={item.imageUrl}
             alt={item.title}
-            className="w-full h-64 object-cover rounded-lg"
+            className={`w-full h-full object-contain ${imagePositionClass(item.imagePosition)}`}
           />
         </div>
       )}

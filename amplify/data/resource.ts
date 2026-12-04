@@ -86,6 +86,7 @@ const schema = a.schema({
     isPublished:     a.boolean().default(true),
     authorId:        a.string(),
     imageUrl:        a.string(),
+    imagePosition:   a.string(),   // "center" (default) | "left" | "right"
     seo:             a.string(),
     location:        a.string(),
     eventDate:       a.datetime(),
@@ -202,6 +203,7 @@ const schema = a.schema({
     date:        a.string().required(),
     isPublished: a.boolean(),
     imageUrl:    a.string(),
+    imagePosition: a.string(),
     location:    a.string(),
     eventDate:   a.string(),
   }),

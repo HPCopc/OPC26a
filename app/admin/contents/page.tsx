@@ -7,6 +7,7 @@ import { TOPICS, getSubcat1, getSubcat2, topicSubcat1Key, topicSubcat2Key, type 
 import { useMessage } from '@/lib/utils';
 import { isImageSrc } from '@/lib/sanitizeHtml';
 import ImageUploadField from '@/components/admin/ImageUploadField';
+import { toImagePosition } from '@/lib/imagePosition';
 import { contentPath } from '@/lib/contentPath';
 
 const client = generateClient<Schema>({ authMode: 'userPool' });
@@ -67,6 +68,7 @@ const emptyForm = {
   date:            new Date().toISOString().split('T')[0],
   isPublished:     true,
   imageUrl:        '',
+  imagePosition:   'center',
   seo: '{"metaTitle": "", "metaDescription": "", "ogTitle": "", "ogDescription": ""}',
   location:        '',
   eventDate:       '',
@@ -252,10 +254,12 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
           </Field>
         </div>
 
-        <Field label="Image" hint="Shown at the top of the article and on its card in listings.">
+        <Field label="Image" hint="Shown at the top of the article and on its card in listings, in a wide 16:9 frame. Best size: 1600 × 900 pixels (JPG, PNG, GIF or WebP, up to 10 MB). The whole image is always shown, never cropped: a square or tall image fits inside the frame with gray space beside it. Use Position to place it at the left, center or right.">
           <ImageUploadField
             value={form.imageUrl}
             onChange={url => setForm({ ...form, imageUrl: url })}
+            position={form.imagePosition}
+            onPositionChange={pos => setForm({ ...form, imagePosition: pos })}
           />
         </Field>
 
@@ -454,6 +458,7 @@ export default function AdminContentPage() {
           date:        form.date,
           isPublished: form.isPublished,
           imageUrl:    form.imageUrl || undefined,
+          imagePosition: form.imagePosition,
           seo:         seo.value,
           location:    form.location || undefined,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : undefined,
@@ -552,6 +557,7 @@ export default function AdminContentPage() {
           date:        form.date,
           isPublished: form.isPublished,
           imageUrl:    form.imageUrl || null,
+          imagePosition: form.imagePosition,
           seo:         seo.value ?? null,
           location:    form.location || null,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : null,
@@ -663,6 +669,7 @@ export default function AdminContentPage() {
       date:        item.date,
       isPublished: item.isPublished ?? true,
       imageUrl:    item.imageUrl ?? '',
+      imagePosition: toImagePosition(item.imagePosition),
       seo:         normalizeSeo(item.seo),
       location:    item.location ?? '',
       eventDate:   item.eventDate ? toLocalDateTimeInput(item.eventDate) : '',

@@ -10,6 +10,7 @@ const navItems = [
   { href: '/admin/home',     label: 'Home Page',       icon: '🏠' },
   { href: '/admin/pages',   label: 'Page Manager',    icon: '📄' },
   { href: '/admin/contents', label: 'Content Manager', icon: '📝' },
+  { href: '/admin/images',   label: 'Images',          icon: '🖼️' },
   { href: '/admin/users',    label: 'User Management', icon: '👥' },
   { href: '/admin/blocked-emails', label: 'Blocked Emails', icon: '🚫' },
 ];

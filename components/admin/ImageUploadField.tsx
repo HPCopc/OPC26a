@@ -5,10 +5,13 @@
 import { useRef, useState } from 'react';
 import { uploadSiteImage } from '@/lib/siteImages';
 import { isImageSrc } from '@/lib/sanitizeHtml';
+import { IMAGE_POSITIONS, imagePositionClass } from '@/lib/imagePosition';
 
-export default function ImageUploadField({ value, onChange }: {
+export default function ImageUploadField({ value, onChange, position, onPositionChange }: {
   value: string;
   onChange: (url: string) => void;
+  position: string;
+  onPositionChange: (pos: string) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -63,8 +66,30 @@ export default function ImageUploadField({ value, onChange }: {
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
       {value && isImageSrc(value) && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={value} alt="" className="h-32 rounded border object-cover" />
+        <div className="flex items-start gap-4">
+          {/* Same 16:9 frame the site uses, so the admin sees how it will look. */}
+          <div className="w-64 aspect-[16/9] bg-slate-100 rounded border overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={value} alt="" className={`w-full h-full object-contain ${imagePositionClass(position)}`} />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-slate-600 mb-1">Position</p>
+            <div className="inline-flex rounded border border-slate-300 overflow-hidden">
+              {IMAGE_POSITIONS.map(p => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => onPositionChange(p)}
+                  className={`px-3 py-1.5 text-sm capitalize ${
+                    (position || 'center') === p ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

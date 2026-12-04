@@ -20,10 +20,22 @@ async function load(section: string) {
   return { page, label: menuItem?.label ?? page?.title ?? section };
 }
 
+/** The page's own text: Page content, or the Intro while content is empty. */
+const hasContent = (html: string | null | undefined) =>
+  !!html && html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() !== '' || /<img/i.test(html ?? '');
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { section } = await params;
   const found = await load(section);
-  return { title: `${found?.page?.title ?? found?.label ?? 'Conference'} | Opportunity Crudes Conference 2027` };
+  const page = found?.page;
+  // With separate content, the Intro is the summary for search results.
+  const summary = page && hasContent(page.content) && page.intro
+    ? page.intro.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
+    : undefined;
+  return {
+    title: `${page?.title ?? found?.label ?? 'Conference'} | Opportunity Crudes Conference 2027`,
+    ...(summary ? { description: summary } : {}),
+  };
 }
 
 export default async function ConferenceSectionPage({ params }: Props) {
@@ -32,7 +44,9 @@ export default async function ConferenceSectionPage({ params }: Props) {
   if (!found) notFound();
 
   const { page, label } = found;
-  const html = page?.intro ?? STARTER_TEXT[section] ?? '';
+  const html = hasContent(page?.content)
+    ? page!.content!
+    : page?.intro ?? STARTER_TEXT[section] ?? '';
   const titleBlock = parseTitleBlock(page?.titleBlock);
 
   return (

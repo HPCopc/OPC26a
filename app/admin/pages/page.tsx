@@ -59,6 +59,7 @@ const emptyForm = {
   menuOrder:  '',          // text in the form; saved as a number
   showInMenu: true,
   titleBlock: null as TitleBlock | null,   // null = classic look
+  content:    '',          // conference menu pages: the full page
 };
 
 function normalizeSeo(value: unknown): string {
@@ -79,7 +80,7 @@ function normalizeSeo(value: unknown): string {
 /** Conference-only fields to save; everything null for other pages. */
 function conferenceFields(form: typeof emptyForm, defaultOrder: number | null) {
   if (!isConference(form.topic)) {
-    return { menuLabel: null, menuOrder: null, showInMenu: null, titleBlock: null };
+    return { menuLabel: null, menuOrder: null, showInMenu: null, titleBlock: null, content: null };
   }
   const order = parseInt(form.menuOrder, 10);
   const isMenuPage = !!form.subcat1;
@@ -88,6 +89,7 @@ function conferenceFields(form: typeof emptyForm, defaultOrder: number | null) {
     menuOrder:  isMenuPage ? (Number.isFinite(order) ? order : defaultOrder) : null,
     showInMenu: isMenuPage ? form.showInMenu : null,
     titleBlock: serializeTitleBlock(form.titleBlock),
+    content:    isMenuPage ? form.content || null : null,
   };
 }
 
@@ -271,11 +273,30 @@ function PageForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
 
         <div>
           <label className="block text-sm font-medium mb-1">Intro</label>
+          {isConference(form.topic) && form.subcat1 && (
+            <p className="text-xs text-slate-400 mb-1">
+              A short summary, used for search results. It is not shown on the page once
+              Page content below has text; until then it is shown as the page.
+            </p>
+          )}
           <RichEditor
             value={form.intro}
             onChange={(html) => setForm({ ...form, intro: html })}
           />
         </div>
+
+        {isConference(form.topic) && form.subcat1 && (
+          <div>
+            <label className="block text-sm font-medium mb-1">Page content</label>
+            <p className="text-xs text-slate-400 mb-1">
+              The full page shown at /conference/{form.subcat1}.
+            </p>
+            <RichEditor
+              value={form.content}
+              onChange={(html) => setForm({ ...form, content: html })}
+            />
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -687,6 +708,7 @@ export default function AdminPagesPage() {
       menuOrder:  page.menuOrder != null ? String(page.menuOrder) : '',
       showInMenu: page.showInMenu ?? true,
       titleBlock: parseTitleBlock(page.titleBlock),
+      content:    page.content ?? '',
     });
     setEditingId(page.slug);
     setView('edit');

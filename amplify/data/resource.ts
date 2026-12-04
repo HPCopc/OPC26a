@@ -66,6 +66,9 @@ const schema = a.schema({
     menuOrder:  a.integer(),
     showInMenu: a.boolean(),
     titleBlock: a.string(),   // JSON, see lib/titleBlock.ts; empty = classic look
+    // Conference pages: the full page (rich text). When empty the Intro is
+    // shown instead; otherwise the Intro is only the summary (search results).
+    content:    a.string(),
   })
   .identifier(["slug"])
   // Admin-only. The public site reads through the published* queries below,
@@ -202,6 +205,7 @@ const schema = a.schema({
     menuOrder:  a.integer(),
     showInMenu: a.boolean(),
     titleBlock: a.string(),
+    content:    a.string(),
   }),
 
   PublishedContent: a.customType({

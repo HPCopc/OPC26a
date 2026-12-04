@@ -34,6 +34,7 @@ export type PageRecord = {
   menuOrder:  number | null;
   showInMenu: boolean | null;
   titleBlock: string | null;
+  content:    string | null;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,6 +47,7 @@ const toPageRecord = (p: any): PageRecord => ({
   menuOrder:  p.menuOrder ?? null,
   showInMenu: p.showInMenu ?? null,
   titleBlock: p.titleBlock ?? null,
+  content:    p.content ?? null,
 });
 
 /**

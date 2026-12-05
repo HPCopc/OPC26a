@@ -9,14 +9,22 @@ import { sanitizeHtml } from '@/lib/sanitizeHtml';
 import { STARTER_TEXT } from '@/lib/conference';
 import { parseTitleBlock } from '@/lib/titleBlock';
 import TitleBand from '@/components/TitleBand';
+import RegistrationForm from '@/components/conference/RegistrationForm';
 
-type Props = { params: Promise<{ section: string }> };
+type Props = {
+  params: Promise<{ section: string }>;
+  searchParams: Promise<{ event?: string }>;
+};
+
+/** The menu page that also shows the registration form below its text. */
+const REGISTRATION = 'registration';
 
 async function load(section: string) {
   const [page, menu] = await Promise.all([getPage(`conference-${section}`), getConferenceMenu()]);
   const menuItem = menu.items.find(i => i.slug === section);
   // After setup only real pages exist; before it, the fixed sections too.
-  if (!page && (menu.setUp || !menuItem)) return null;
+  // The registration page always exists, because it carries the form.
+  if (!page && (menu.setUp || !menuItem) && section !== REGISTRATION) return null;
   return { page, label: menuItem?.label ?? page?.title ?? section };
 }
 
@@ -38,15 +46,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ConferenceSectionPage({ params }: Props) {
+export default async function ConferenceSectionPage({ params, searchParams }: Props) {
   const { section } = await params;
   const found = await load(section);
   if (!found) notFound();
 
   const { page, label } = found;
-  const html = hasContent(page?.content)
+  const isRegistration = section === REGISTRATION;
+  let html = hasContent(page?.content)
     ? page!.content!
     : page?.intro ?? STARTER_TEXT[section] ?? '';
+  // The "details available soon" placeholder makes no sense above the form.
+  if (isRegistration && html.trim() === STARTER_TEXT[REGISTRATION]) html = '';
+  const eventId = isRegistration
+    ? (await searchParams).event?.replace(/[^a-z0-9]/g, '') || undefined
+    : undefined;
   const titleBlock = parseTitleBlock(page?.titleBlock);
 
   return (
@@ -61,6 +75,11 @@ export default async function ConferenceSectionPage({ params }: Props) {
             className="text-gray-700 leading-relaxed space-y-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:text-lg [&_h3]:font-semibold [&_a]:text-blue-700 [&_a]:underline"
             dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
           />
+          {isRegistration && (
+            <div className={`max-w-3xl ${hasContent(html) ? 'mt-8' : ''}`}>
+              <RegistrationForm eventId={eventId} />
+            </div>
+          )}
         </article>
       </div>
     </>

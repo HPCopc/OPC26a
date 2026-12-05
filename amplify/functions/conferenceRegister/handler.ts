@@ -520,18 +520,25 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
 
 export const handler: AppSyncResolverHandler<Record<string, unknown>, unknown> = async (event) => {
   const identity = event.identity as Identity;
+  // Amplify Gen2 passes the operation name at the top level (event.fieldName);
+  // plain AppSync resolvers put it under event.info. Accept either, and fall
+  // back to the arguments (only the submit mutation sends "input").
+  const loose = event as unknown as { fieldName?: string; info?: { fieldName?: string } };
+  const args = (event.arguments ?? {}) as Record<string, unknown>;
+  const fieldName = loose.info?.fieldName ?? loose.fieldName
+    ?? ('input' in args ? 'submitConferenceRegistration' : 'conferenceRegistrationInfo');
   try {
-    switch (event.info.fieldName) {
+    switch (fieldName) {
       case 'conferenceRegistrationInfo':
-        return await info(event.arguments.eventId as string | undefined, identity);
+        return await info(args.eventId as string | undefined, identity);
       case 'submitConferenceRegistration':
-        return await submit(event.arguments.input, identity);
+        return await submit(args.input, identity);
       default:
-        throw new Error(`Unknown field ${event.info.fieldName}`);
+        throw new Error(`Unknown field ${fieldName}`);
     }
   } catch (err) {
     console.error('REGISTRATION_ERROR', err);
-    if (event.info.fieldName === 'submitConferenceRegistration') {
+    if (fieldName === 'submitConferenceRegistration') {
       return fail('Something went wrong saving your registration. Please try again, or contact us.');
     }
     return { available: false, message: 'Registration is temporarily unavailable. Please try again shortly.' };

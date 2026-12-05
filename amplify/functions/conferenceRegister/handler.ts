@@ -13,11 +13,10 @@
 
 import type { AppSyncResolverHandler } from 'aws-lambda';
 import { randomUUID } from 'node:crypto';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
-  DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand,
-  TransactWriteCommand, UpdateCommand,
-} from '@aws-sdk/lib-dynamodb';
+  DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, ScanCommand,
+  TransactWriteItemsCommand, UpdateItemCommand, type AttributeValue,
+} from '@aws-sdk/client-dynamodb';
 import {
   CognitoIdentityProviderClient, ListUsersCommand, AdminCreateUserCommand,
   type AttributeType,
@@ -42,9 +41,86 @@ const T = {
 };
 const USER_POOL_ID = process.env.COGNITO_USER_POOL_ID!;
 
-const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
-  marshallOptions: { removeUndefinedValues: true },
-});
+const ddb = new DynamoDBClient({});
+
+// ── Minimal DynamoDB value conversion ────────────────────────────────────────
+// Our items hold only strings, numbers, booleans and null (undefined is left
+// out). Written here rather than using @aws-sdk/lib-dynamodb, whose types
+// clash with this project's pinned SDK versions.
+type Item = Record<string, unknown>;
+type Av = AttributeValue;
+
+function toAv(v: unknown): Av | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return { NULL: true };
+  if (typeof v === 'string') return { S: v };
+  if (typeof v === 'number') return { N: String(v) };
+  if (typeof v === 'boolean') return { BOOL: v };
+  if (Array.isArray(v)) return { L: v.map(toAv).filter((x): x is Av => !!x) };
+  if (typeof v === 'object') return { M: marshall(v as Item) };
+  throw new Error(`Unsupported value type: ${typeof v}`);
+}
+function marshall(item: Item): Record<string, Av> {
+  const out: Record<string, Av> = {};
+  for (const [k, v] of Object.entries(item)) {
+    const av = toAv(v);
+    if (av) out[k] = av;
+  }
+  return out;
+}
+function fromAv(av: Av): unknown {
+  if (av.S !== undefined) return av.S;
+  if (av.N !== undefined) return Number(av.N);
+  if (av.BOOL !== undefined) return av.BOOL;
+  if (av.NULL) return null;
+  if (av.L) return av.L.map(fromAv);
+  if (av.M) return unmarshall(av.M);
+  return undefined;
+}
+function unmarshall(m: Record<string, Av>): Item {
+  const out: Item = {};
+  for (const [k, v] of Object.entries(m)) out[k] = fromAv(v);
+  return out;
+}
+
+// Small wrappers in the shape the code below uses.
+type QueryArgs = {
+  TableName: string; IndexName?: string; KeyConditionExpression: string;
+  FilterExpression?: string; ExpressionAttributeNames?: Record<string, string>;
+  ExpressionAttributeValues: Item; Select?: 'COUNT'; ExclusiveStartKey?: Record<string, Av>;
+};
+const db = {
+  async get(TableName: string, key: Item): Promise<Item | undefined> {
+    const r = await ddb.send(new GetItemCommand({ TableName, Key: marshall(key) }));
+    return r.Item ? unmarshall(r.Item) : undefined;
+  },
+  async put(TableName: string, item: Item, ConditionExpression?: string) {
+    await ddb.send(new PutItemCommand({ TableName, Item: marshall(item), ConditionExpression }));
+  },
+  async scan(TableName: string, ExclusiveStartKey?: Record<string, Av>) {
+    const r = await ddb.send(new ScanCommand({ TableName, ExclusiveStartKey }));
+    return { items: (r.Items ?? []).map(unmarshall), next: r.LastEvaluatedKey };
+  },
+  async query(a: QueryArgs) {
+    const r = await ddb.send(new QueryCommand({ ...a, ExpressionAttributeValues: marshall(a.ExpressionAttributeValues) }));
+    return { items: (r.Items ?? []).map(unmarshall), count: r.Count ?? 0, next: r.LastEvaluatedKey };
+  },
+  async update(TableName: string, key: Item, UpdateExpression: string, values: Item, returnNew = false) {
+    const r = await ddb.send(new UpdateItemCommand({
+      TableName, Key: marshall(key), UpdateExpression,
+      ExpressionAttributeValues: marshall(values),
+      ReturnValues: returnNew ? 'UPDATED_NEW' : undefined,
+    }));
+    return r.Attributes ? unmarshall(r.Attributes) : undefined;
+  },
+  async transactPut(puts: { TableName: string; Item: Item }[]) {
+    await ddb.send(new TransactWriteItemsCommand({
+      TransactItems: puts.map(p => ({
+        Put: { TableName: p.TableName, Item: marshall(p.Item), ConditionExpression: 'attribute_not_exists(id)' },
+      })),
+    }));
+  },
+};
 const cognito = new CognitoIdentityProviderClient({});
 
 // The conference is in Houston: prices and due dates follow Central time.
@@ -70,12 +146,12 @@ type EventItem = {
 
 async function allEvents(): Promise<EventItem[]> {
   const items: EventItem[] = [];
-  let ExclusiveStartKey: Record<string, unknown> | undefined;
+  let start: Record<string, Av> | undefined;
   do {
-    const r = await db.send(new ScanCommand({ TableName: T.event, ExclusiveStartKey }));
-    items.push(...((r.Items ?? []) as EventItem[]));
-    ExclusiveStartKey = r.LastEvaluatedKey;
-  } while (ExclusiveStartKey);
+    const r = await db.scan(T.event, start);
+    items.push(...(r.items as EventItem[]));
+    start = r.next;
+  } while (start);
   return items;
 }
 
@@ -85,8 +161,7 @@ async function allEvents(): Promise<EventItem[]> {
  */
 async function pickEvent(eventId: string | undefined, admin: boolean): Promise<EventItem | null> {
   if (eventId) {
-    const r = await db.send(new GetCommand({ TableName: T.event, Key: { eventId } }));
-    const e = r.Item as EventItem | undefined;
+    const e = (await db.get(T.event, { eventId })) as EventItem | undefined;
     if (!e) return null;
     if (e.status === 'open' || (admin && e.status === 'draft')) return e;
     return e.status === 'closed' ? e : null;
@@ -149,9 +224,8 @@ async function blockedDomain(email: string): Promise<string | null> {
   if (!domain) return domain;
   if (EXTRA_BLOCKED.has(domain) || isDisposableEmailDomain(domain)) return domain;
   try {
-    const hits = await Promise.all(domainCandidates(domain).map(d =>
-      db.send(new GetCommand({ TableName: T.blocked, Key: { domain: d } }))));
-    return hits.some(h => h.Item) ? domain : null;
+    const hits = await Promise.all(domainCandidates(domain).map(d => db.get(T.blocked, { domain: d })));
+    return hits.some(Boolean) ? domain : null;
   } catch (err) {
     console.error(`BLOCKLIST_LOOKUP_FAILED domain=${domain}`, err);
     return isDefaultBlocked(domain) ? domain : null;
@@ -162,9 +236,9 @@ async function blockedDomain(email: string): Promise<string | null> {
 
 async function activeAttendeeCount(eventId: string): Promise<number> {
   let count = 0;
-  let ExclusiveStartKey: Record<string, unknown> | undefined;
+  let start: Record<string, Av> | undefined;
   do {
-    const r = await db.send(new QueryCommand({
+    const r = await db.query({
       TableName: T.attendee,
       IndexName: 'attendeesByEventId',
       KeyConditionExpression: 'eventId = :e',
@@ -172,25 +246,25 @@ async function activeAttendeeCount(eventId: string): Promise<number> {
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: { ':e': eventId, ':active': 'active' },
       Select: 'COUNT',
-      ExclusiveStartKey,
-    }));
-    count += r.Count ?? 0;
-    ExclusiveStartKey = r.LastEvaluatedKey;
-  } while (ExclusiveStartKey);
+      ExclusiveStartKey: start,
+    });
+    count += r.count;
+    start = r.next;
+  } while (start);
   return count;
 }
 
 /** The registration number an email is already actively registered under, if any. */
 async function existingRegistration(eventId: string, email: string): Promise<string | null> {
-  const r = await db.send(new QueryCommand({
+  const r = await db.query({
     TableName: T.attendee,
     IndexName: 'attendeesByEmail',
     KeyConditionExpression: 'email = :m',
     FilterExpression: 'eventId = :e AND #s = :active',
     ExpressionAttributeNames: { '#s': 'status' },
     ExpressionAttributeValues: { ':m': email, ':e': eventId, ':active': 'active' },
-  }));
-  const hit = r.Items?.[0] as { number?: string } | undefined;
+  });
+  const hit = r.items[0] as { number?: string } | undefined;
   return hit ? hit.number ?? 'an earlier registration' : null;
 }
 
@@ -236,8 +310,7 @@ async function ensureAccount(p: PersonInput, eventId: string): Promise<string | 
   if (!sub) return null;
 
   const now = new Date().toISOString();
-  const existing = (await db.send(new GetCommand({ TableName: T.profile, Key: { id: sub } }))).Item as
-    { conferences?: string } | undefined;
+  const existing = (await db.get(T.profile, { id: sub })) as { conferences?: string } | undefined;
 
   const marks: Record<string, string> = (() => {
     try { return JSON.parse(existing?.conferences ?? '{}') ?? {}; } catch { return {}; }
@@ -246,9 +319,7 @@ async function ensureAccount(p: PersonInput, eventId: string): Promise<string | 
 
   if (!existing) {
     // Same shape the post-confirmation trigger creates (id === userId === sub).
-    await db.send(new PutCommand({
-      TableName: T.profile,
-      Item: {
+    await db.put(T.profile, {
         id: sub, userId: sub, __typename: 'UserProfile',
         email,
         givenName:   p.firstName.trim(),
@@ -262,9 +333,7 @@ async function ensureAccount(p: PersonInput, eventId: string): Promise<string | 
         profileCompleted: false,
         conferences: JSON.stringify(marks),
         createdAt: now, updatedAt: now,
-      },
-      ConditionExpression: 'attribute_not_exists(id)',
-    })).catch(async err => {
+    }, 'attribute_not_exists(id)').catch(async err => {
       // Created meanwhile by the sign-up trigger: just add the mark.
       if ((err as { name?: string }).name !== 'ConditionalCheckFailedException') throw err;
       await setMarks(sub!, marks, now);
@@ -277,12 +346,8 @@ async function ensureAccount(p: PersonInput, eventId: string): Promise<string | 
 }
 
 function setMarks(sub: string, marks: Record<string, string>, now: string) {
-  return db.send(new UpdateCommand({
-    TableName: T.profile,
-    Key: { id: sub },
-    UpdateExpression: 'SET conferences = :c, updatedAt = :u',
-    ExpressionAttributeValues: { ':c': JSON.stringify(marks), ':u': now },
-  }));
+  return db.update(T.profile, { id: sub }, 'SET conferences = :c, updatedAt = :u',
+    { ':c': JSON.stringify(marks), ':u': now });
 }
 
 // ── Submit ───────────────────────────────────────────────────────────────────
@@ -383,14 +448,8 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
   const due = dueDate(settings, today);
 
   // Next number for this event (atomic counter on the event row).
-  const counter = await db.send(new UpdateCommand({
-    TableName: T.event,
-    Key: { eventId: event.eventId },
-    UpdateExpression: 'ADD regCounter :one',
-    ExpressionAttributeValues: { ':one': 1 },
-    ReturnValues: 'UPDATED_NEW',
-  }));
-  const number = registrationNumber(settings.registrationPrefix || 'REG', Number(counter.Attributes?.regCounter ?? 1));
+  const counter = await db.update(T.event, { eventId: event.eventId }, 'ADD regCounter :one', { ':one': 1 }, true);
+  const number = registrationNumber(settings.registrationPrefix || 'REG', Number(counter?.regCounter ?? 1));
 
   const now = new Date().toISOString();
   const registrationId = randomUUID();
@@ -423,14 +482,10 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
     createdAt: now, updatedAt: now,
   }));
 
-  await db.send(new TransactWriteCommand({
-    TransactItems: [
-      { Put: { TableName: T.reg, Item: registration, ConditionExpression: 'attribute_not_exists(id)' } },
-      ...attendeeItems.map(item => ({
-        Put: { TableName: T.attendee, Item: item, ConditionExpression: 'attribute_not_exists(id)' },
-      })),
-    ],
-  }));
+  await db.transactPut([
+    { TableName: T.reg, Item: registration },
+    ...attendeeItems.map(item => ({ TableName: T.attendee, Item: item })),
+  ]);
   console.log(`REGISTERED number=${number} event=${event.eventId} attendees=${attendeeItems.length} total=${totalCents}${preview ? ' (test)' : ''}`);
 
   // Accounts: best effort, after the registration is safely saved.
@@ -442,16 +497,10 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
       const sub = await ensureAccount(person, event.eventId);
       if (!sub) continue;
       if (email === c.email) {
-        await db.send(new UpdateCommand({
-          TableName: T.reg, Key: { id: registrationId },
-          UpdateExpression: 'SET contactUserId = :u', ExpressionAttributeValues: { ':u': sub },
-        }));
+        await db.update(T.reg, { id: registrationId }, 'SET contactUserId = :u', { ':u': sub });
       }
       for (const item of attendeeItems.filter(i => i.email === email)) {
-        await db.send(new UpdateCommand({
-          TableName: T.attendee, Key: { id: item.id },
-          UpdateExpression: 'SET userId = :u', ExpressionAttributeValues: { ':u': sub },
-        }));
+        await db.update(T.attendee, { id: item.id }, 'SET userId = :u', { ':u': sub });
       }
     } catch (err) {
       console.error(`ACCOUNT_LINK_FAILED number=${number} email=${email}`, err);

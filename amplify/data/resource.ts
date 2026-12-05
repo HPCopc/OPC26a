@@ -191,6 +191,31 @@ const schema = a.schema({
   ]),
 
   // ─────────────────────────────────────────────────────────────
+  // CONFERENCE EVENT
+  // One row per conference (conf27, conf28, …): dates, status, monthly
+  // prices, meals and payment/invoice settings. JSON fields follow
+  // amplify/shared/conferenceEvent.ts. Admin-only; managed at /admin/events.
+  // (Not the "events" content topic — that's ContentMeta.)
+  // ─────────────────────────────────────────────────────────────
+  ConferenceEvent: a.model({
+    eventId:   a.string().required(),   // "conf27"
+    name:      a.string().required(),
+    startDate: a.date().required(),
+    endDate:   a.date().required(),
+    venue:     a.string(),
+    city:      a.string(),
+    status:    a.enum(["draft", "open", "closed"]),
+    capacity:  a.integer(),             // empty = no limit
+    prices:    a.string(),              // JSON PricePeriod[]
+    meals:     a.string(),              // JSON Meal[]
+    settings:  a.string(),              // JSON EventSettings
+  })
+  .identifier(["eventId"])
+  .authorization((allow) => [
+    allow.groups(["ADMINS"]).to(["create", "read", "update", "delete"]),
+  ]),
+
+  // ─────────────────────────────────────────────────────────────
   // PUBLISHED-ONLY READS
   // The content models above are admin-only, so drafts can't be read by
   // querying them directly with the public API key. The site reads through

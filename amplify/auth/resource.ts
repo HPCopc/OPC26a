@@ -11,6 +11,21 @@ export const auth = defineAuth({
   loginWith: {
     email: {
       verificationEmailSubject: 'Welcome! Verify your email!',
+      // Sent when conference registration creates an account for someone
+      // (AdminCreateUser in functions/conferenceRegister).
+      userInvitation: {
+        emailSubject: 'Your Opportunity Crudes account',
+        emailBody: (username, code) =>
+          `<p>Hello,</p>` +
+          `<p>Thank you for registering for the Opportunity Crudes Conference. ` +
+          `An account was created for you on our website so you can see your registration ` +
+          `and, after the conference, the proceedings.</p>` +
+          `<p>Sign in at https://main.d1lw1esjveekyl.amplifyapp.com/login with:</p>` +
+          `<p>Email: ${username()}<br>Temporary password: ${code()}</p>` +
+          `<p>You will be asked to choose your own password. The temporary password expires in 7 days; ` +
+          `if it does, contact registration@opportunitycrudes.com for a new one.</p>` +
+          `<p>If you did not expect this email, you can ignore it.</p>`,
+      },
     },
      
   },

@@ -1,6 +1,7 @@
 import { type ClientSchema, a, defineData } from "@aws-amplify/backend";
 import { postConfirmation } from '../functions/post-confirmation/resource';
 import { preSignUp } from '../auth/pre-sign-up/resource';
+import { conferenceRegister } from '../functions/conferenceRegister/resource';
 
 const schema = a.schema({
 
@@ -24,6 +25,9 @@ const schema = a.schema({
     country:          a.string(),
     subscriptionType: a.string().default("free"),
     profileCompleted: a.boolean().default(false),
+    // JSON map of conferences, e.g. {"conf27":"registered"} (later "attended"/"cancelled").
+    // Set by conference registration.
+    conferences:      a.string(),
   })
   .secondaryIndexes((index) => [
     index("userId"),
@@ -214,6 +218,98 @@ const schema = a.schema({
   .authorization((allow) => [
     allow.groups(["ADMINS"]).to(["create", "read", "update", "delete"]),
   ]),
+
+  // ─────────────────────────────────────────────────────────────
+  // REGISTRATION (one per sign-up) and ATTENDEE (one per person)
+  // Written by the conferenceRegister function; admin-only otherwise.
+  // Rows are marked cancelled/replaced, never deleted, to keep history.
+  // ─────────────────────────────────────────────────────────────
+  Registration: a.model({
+    eventId:          a.string().required(),
+    number:           a.string().required(),     // OPC27-0042
+    type:             a.string().required(),     // single | group | virtual
+    status:           a.string(),                // active | cancelled
+    contactFirstName: a.string(),
+    contactLastName:  a.string(),
+    contactEmail:     a.string(),
+    contactCompany:   a.string(),
+    contactJobTitle:  a.string(),
+    contactCountry:   a.string(),
+    contactPhone:     a.string(),
+    contactUserId:    a.string(),
+    submittedByUserId: a.string(),
+    paymentMethod:    a.string(),                // check | wire | card
+    paymentStatus:    a.string(),                // pending | paid | refunded | partially_refunded
+    currency:         a.string(),
+    totalCents:       a.integer(),
+    amountPaidCents:  a.integer(),
+    refundedCents:    a.integer(),
+    priceDate:        a.date(),
+    dueDate:          a.date(),
+    paidDate:         a.date(),
+    paymentReference: a.string(),
+    priceDetails:     a.string(),                // JSON: the price period used
+    isTest:           a.boolean(),               // made while the event was a draft
+    notes:            a.string(),
+    history:          a.string(),                // JSON [{at, by, action}]
+  })
+  .secondaryIndexes((index) => [
+    index("eventId"),
+    index("number"),
+    index("contactEmail"),
+    index("contactUserId"),
+  ])
+  .authorization((allow) => [
+    allow.groups(["ADMINS"]).to(["create", "read", "update", "delete"]),
+  ]),
+
+  Attendee: a.model({
+    registrationId: a.string().required(),
+    eventId:        a.string().required(),
+    number:         a.string(),                  // the registration's number
+    firstName:      a.string(),
+    lastName:       a.string(),
+    email:          a.string().required(),       // lowercase
+    company:        a.string(),
+    jobTitle:       a.string(),
+    country:        a.string(),
+    phone:          a.string(),
+    attendance:     a.string(),                  // in_person | virtual
+    badgeName:      a.string(),
+    meals:          a.string(),                  // JSON [mealId]
+    dietary:        a.string(),
+    accessibility:  a.string(),
+    priceCents:     a.integer(),
+    status:         a.string(),                  // active | cancelled | replaced
+    replacedBy:     a.string(),                  // attendee id
+    isContact:      a.boolean(),
+    userId:         a.string(),                  // linked site account (Cognito sub)
+    checkedIn:      a.boolean(),
+  })
+  .secondaryIndexes((index) => [
+    index("registrationId"),
+    index("eventId"),
+    index("email"),
+    index("userId"),
+  ])
+  .authorization((allow) => [
+    allow.groups(["ADMINS"]).to(["create", "read", "update", "delete"]),
+  ]),
+
+  // Public registration form. Both run in the conferenceRegister function,
+  // which prices registrations on the server. Results are JSON (see
+  // amplify/shared/registration.ts: RegistrationInfo, RegistrationResult).
+  conferenceRegistrationInfo: a.query()
+    .arguments({ eventId: a.string() })
+    .returns(a.json())
+    .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+    .handler(a.handler.function(conferenceRegister)),
+
+  submitConferenceRegistration: a.mutation()
+    .arguments({ input: a.json().required() })
+    .returns(a.json())
+    .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+    .handler(a.handler.function(conferenceRegister)),
 
   // ─────────────────────────────────────────────────────────────
   // PUBLISHED-ONLY READS

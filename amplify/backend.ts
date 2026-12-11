@@ -53,6 +53,8 @@ const httpApi = new HttpApi(apiStack, 'AdminUserApi', {
   apiName: 'adminUserApi',
   corsPreflight: {
     allowOrigins: [
+      'https://www.opportunitycrudes.com',
+      'https://opportunitycrudes.com',
       'https://main.d1lw1esjveekyl.amplifyapp.com',
       'http://localhost:3000',
       'http://192.168.0.102:3000',

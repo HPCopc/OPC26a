@@ -310,6 +310,8 @@ type Modal =
   | { kind: 'payment' | 'refund' }
   | { kind: 'cancelReg' }
   | { kind: 'cancelAtt'; a: AttRec }
+  | { kind: 'reactivateReg' }
+  | { kind: 'reactivateAtt'; a: AttRec }
   | { kind: 'replace'; a: AttRec }
   | { kind: 'editAtt'; a: AttRec }
   | { kind: 'editReg' }
@@ -327,6 +329,10 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
   const history = list<{ at: string; by: string; action: string }>(reg.history);
   const cancelled = reg.status === 'cancelled';
   const sorted = [...attendees].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+  // Who comes back if the whole registration is reinstated (same rule as the server).
+  const cancelledAtts = attendees.filter(a => a.status === 'cancelled');
+  const flagged = cancelledAtts.filter(a => a.cancelledWithRegistration === true);
+  const comingBack = flagged.length ? flagged : cancelledAtts;
 
   async function run(action: string, input: Record<string, unknown>, done: string) {
     setBusy(true);
@@ -384,6 +390,7 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
             && run('updateRegistration', { registrationId: reg.id, fields: { isTest: !reg.isTest } }, reg.isTest ? 'Marked as real.' : 'Marked as test.')}
           className={btnPlain}>{reg.isTest ? 'Mark as real' : 'Mark as test'}</button>
         {!cancelled && <button disabled={busy} onClick={() => setModal({ kind: 'cancelReg' })} className={btnDanger}>Cancel registration</button>}
+        {cancelled && <button disabled={busy} onClick={() => setModal({ kind: 'reactivateReg' })} className={btnPrimary}>Reactivate registration</button>}
         {reg.isTest && <button disabled={busy} onClick={() => setModal({ kind: 'delete' })} className={btnDanger}>Delete test</button>}
       </div>
 
@@ -465,6 +472,9 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
                       <button onClick={() => setModal({ kind: 'replace', a })} className="text-xs text-blue-700 hover:underline">Replace</button>
                       <button onClick={() => setModal({ kind: 'cancelAtt', a })} className="text-xs text-red-700 hover:underline">Cancel</button>
                     </>}
+                    {a.status === 'cancelled' && !cancelled && (
+                      <button onClick={() => setModal({ kind: 'reactivateAtt', a })} className="text-xs text-green-700 hover:underline">Reactivate</button>
+                    )}
                   </td>
                 </tr>
               );
@@ -512,6 +522,20 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
                 defaultCents={Math.max(0, (reg.totalCents ?? 0) - (modal.a.priceCents ?? 0))}
                 help={`The rest of the registration stays. The new total is the current total (${formatCents(reg.totalCents ?? 0)}) less this attendee's ${formatCents(modal.a.priceCents ?? 0)}; change it to keep a fee.`}
                 onSubmit={v => run('cancelAttendee', { attendeeId: modal.a.id, ...v }, `${name(modal.a)} cancelled.`)} />
+            )}
+            {modal.kind === 'reactivateReg' && (
+              <CancelForm title={`Reactivate ${reg.number}`} submitLabel="Reactivate registration" busy={busy} onCancel={() => setModal(null)}
+                defaultCents={comingBack.reduce((t, a) => t + (a.priceCents ?? 0), 0)}
+                notifyLabel="Email the contact (with the updated invoice) and the reinstated attendee(s)"
+                help={`Same number (${reg.number}). Back to active: ${comingBack.map(name).join(', ') || 'nobody'}. The suggested total is their original prices; change it if needed. Paid so far: ${formatCents(m.netPaidCents)}. It will be refused if the event is full or one of them has registered again since.`}
+                onSubmit={v => run('reactivateRegistration', { registrationId: reg.id, ...v }, `${reg.number} reactivated.`)} />
+            )}
+            {modal.kind === 'reactivateAtt' && (
+              <CancelForm title={`Reactivate ${name(modal.a)}`} submitLabel="Reactivate attendee" busy={busy} onCancel={() => setModal(null)}
+                defaultCents={(reg.totalCents ?? 0) + (modal.a.priceCents ?? 0)}
+                notifyLabel="Email the contact (with the updated invoice) and this attendee"
+                help={`The suggested total is the current total (${formatCents(reg.totalCents ?? 0)}) plus this attendee's original ${formatCents(modal.a.priceCents ?? 0)}; change it if needed.`}
+                onSubmit={v => run('reactivateAttendee', { attendeeId: modal.a.id, ...v }, `${name(modal.a)} reactivated.`)} />
             )}
             {modal.kind === 'replace' && (
               <ReplaceForm old={modal.a} busy={busy} onCancel={() => setModal(null)}
@@ -598,8 +622,9 @@ function PaymentForm({ reg, refund, busy, onCancel, onSubmit }: {
   );
 }
 
-function CancelForm({ title, help, defaultCents, busy, onCancel, onSubmit, submitLabel }: {
+function CancelForm({ title, help, defaultCents, busy, onCancel, onSubmit, submitLabel, notifyLabel }: {
   title: string; help: string; submitLabel: string; defaultCents: number; busy: boolean; onCancel: () => void;
+  notifyLabel?: string;
   onSubmit: (v: { newTotalCents: number; reason: string; notify: boolean }) => void;
 }) {
   const [total, setTotal] = useState((defaultCents / 100).toFixed(2));
@@ -619,7 +644,7 @@ function CancelForm({ title, help, defaultCents, busy, onCancel, onSubmit, submi
       <Field label="Reason (kept in history)"><input className={input} value={reason} onChange={e => setReason(e.target.value)} /></Field>
       <label className="flex gap-2 text-sm items-center">
         <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
-        Email the contact and the cancelled attendee(s)
+        {notifyLabel ?? 'Email the contact and the cancelled attendee(s)'}
       </label>
       {err && <p className="text-sm text-red-700">{err}</p>}
       <Actions busy={busy} onCancel={onCancel} label={submitLabel} />

@@ -136,7 +136,7 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
   }, [router]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50 py-8">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 py-8">
       <Authenticator
         formFields={formFields}
         initialState={initialState}
@@ -150,6 +150,15 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
           </div>
         )}
       </Authenticator>
+      <p className="mt-4 max-w-md px-4 text-center text-sm text-gray-600">
+        Registered for the conference but didn&apos;t get your sign-in email, or it expired?
+        Write to{' '}
+        <a href="mailto:registration@opportunitycrudes.com" className="text-blue-700 underline">
+          registration@opportunitycrudes.com
+        </a>{' '}
+        and we&apos;ll send you a new one. Signed up but didn&apos;t enter the code? Sign in with
+        your email and password to get a new code.
+      </p>
     </div>
   );
 }

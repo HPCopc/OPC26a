@@ -14,6 +14,18 @@ function attr(user: CognitoUser, name: string) {
   return user.Attributes?.find(a => a.Name === name)?.Value ?? '—';
 }
 
+// Cognito's account states, in plain words.
+const STATUS: Record<string, { label: string; hint: string; tone: string }> = {
+  CONFIRMED:            { label: 'Confirmed', hint: 'Has signed in and set a password.', tone: 'bg-green-100 text-green-700' },
+  FORCE_CHANGE_PASSWORD: { label: 'Invited, not signed in yet',
+    hint: 'Created by a registration or an invite; has not used the temporary password. Use "Resend invitation" if it was lost or expired (7 days).',
+    tone: 'bg-amber-100 text-amber-800' },
+  UNCONFIRMED:          { label: 'Sign-up not confirmed',
+    hint: 'Signed up but never entered the email code. They can sign in with their email and password to get a new code ("Resend code").',
+    tone: 'bg-amber-100 text-amber-800' },
+  RESET_REQUIRED:       { label: 'Password reset required', hint: 'They need to use "Forgot password" on the sign-in page.', tone: 'bg-amber-100 text-amber-800' },
+};
+
 const BASE = process.env.NEXT_PUBLIC_API_URL;
 
 // The admin API requires the signed-in user's Cognito access token
@@ -42,6 +54,7 @@ export default function UsersPage() {
   const [email, setEmail]           = useState('');
   const [tempPw, setTempPw]         = useState('');
   const [busy, setBusy]             = useState(false);
+  const [notice, setNotice]         = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -57,11 +70,13 @@ export default function UsersPage() {
 
   useEffect(() => { load(); }, []);
 
-  async function call(body: object) {
+  async function call(body: object, done?: string) {
     setBusy(true);
+    setNotice(null);
     try {
       await apiFetch({ method: 'POST', body: JSON.stringify(body) });
       await load();
+      if (done) setNotice(done);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed.');
     } finally {
@@ -81,6 +96,12 @@ export default function UsersPage() {
       {error && (
         <p className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded px-4 py-2">
           {error}
+        </p>
+      )}
+
+      {notice && (
+        <p className="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 rounded px-4 py-2">
+          {notice}
         </p>
       )}
 
@@ -151,8 +172,11 @@ export default function UsersPage() {
                   <tr key={user.Username} className="hover:bg-slate-50">
                     <td className="px-4 py-3 text-slate-800">{attr(user, 'email')}</td>
                     <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
-                        {user.UserStatus}
+                      <span
+                        title={STATUS[user.UserStatus]?.hint ?? user.UserStatus}
+                        className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS[user.UserStatus]?.tone ?? 'bg-slate-100 text-slate-600'}`}
+                      >
+                        {STATUS[user.UserStatus]?.label ?? user.UserStatus}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -161,6 +185,21 @@ export default function UsersPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right flex justify-end gap-2">
+                      {user.UserStatus === 'FORCE_CHANGE_PASSWORD' && (
+                        <button
+                          disabled={busy}
+                          title="Email a new invitation with a new temporary password"
+                          onClick={() => {
+                            const e = attr(user, 'email');
+                            if (confirm(`Send ${e} a new invitation with a new temporary password?`)) {
+                              call({ action: 'resend-invite', username: user.Username }, `A new invitation was sent to ${e}.`);
+                            }
+                          }}
+                          className="px-3 py-1 text-xs rounded border border-amber-300 hover:bg-amber-50 text-amber-800 disabled:opacity-50"
+                        >
+                          Resend invitation
+                        </button>
+                      )}
                       <button
                         disabled={busy}
                         onClick={() => call({ action: user.Enabled ? 'disable' : 'enable', username: user.Username })}

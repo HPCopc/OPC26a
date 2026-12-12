@@ -74,11 +74,34 @@ export async function existingRegistration(eventId: string, email: string): Prom
 const attr = (attrs: AttributeType[] | undefined, name: string) =>
   attrs?.find(a => a.Name === name)?.Value;
 
-async function findUserSub(email: string): Promise<string | null> {
+async function findUser(email: string) {
   const r = await cognito.send(new ListUsersCommand({
     UserPoolId: USER_POOL_ID, Filter: `email = "${email}"`, Limit: 1,
   }));
-  return attr(r.Users?.[0]?.Attributes, 'sub') ?? null;
+  const u = r.Users?.[0];
+  return u ? { sub: attr(u.Attributes, 'sub') ?? null, username: u.Username ?? email, status: u.UserStatus } : null;
+}
+
+async function findUserSub(email: string): Promise<string | null> {
+  return (await findUser(email))?.sub ?? null;
+}
+
+/**
+ * An account made by an earlier registration whose invitation was never used
+ * (it may be lost or expired): send a fresh one with a new temporary password.
+ */
+async function resendUnusedInvitation(email: string) {
+  const u = await findUser(email);
+  if (u?.status !== 'FORCE_CHANGE_PASSWORD') return;
+  try {
+    await cognito.send(new AdminCreateUserCommand({
+      UserPoolId: USER_POOL_ID, Username: u.username,
+      MessageAction: 'RESEND', DesiredDeliveryMediums: ['EMAIL'],
+    }));
+    console.log(`INVITATION_RESENT email=${email}`);
+  } catch (err) {
+    console.error(`INVITATION_RESEND_FAILED email=${email}`, err);
+  }
 }
 
 /** The person's account (found or created) with the event added to their profile. */
@@ -109,6 +132,7 @@ export async function ensureAccount(p: PersonInput, eventId: string): Promise<st
     }
   }
   if (!sub) return null;
+  if (!created) await resendUnusedInvitation(email);
 
   const now = new Date().toISOString();
   const existing = (await db.get(T.profile, { id: sub })) as { conferences?: string } | undefined;

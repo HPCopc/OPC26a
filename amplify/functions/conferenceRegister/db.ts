@@ -171,7 +171,7 @@ export type AttendeeItem = {
   company?: string; jobTitle?: string; country?: string; phone?: string;
   attendance?: string; badgeName?: string; meals?: string; dietary?: string; accessibility?: string;
   priceCents?: number; status?: string; replacedBy?: string; isContact?: boolean; userId?: string;
-  checkedIn?: boolean;
+  checkedIn?: boolean; cancelledWithRegistration?: boolean;
 };
 
 export async function attendeesOf(registrationId: string): Promise<AttendeeItem[]> {

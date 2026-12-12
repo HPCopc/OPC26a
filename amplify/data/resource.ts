@@ -284,6 +284,7 @@ const schema = a.schema({
     priceCents:     a.integer(),
     status:         a.string(),                  // active | cancelled | replaced
     replacedBy:     a.string(),                  // attendee id
+    cancelledWithRegistration: a.boolean(),      // so reinstating the registration brings back the same people
     isContact:      a.boolean(),
     userId:         a.string(),                  // linked site account (Cognito sub)
     checkedIn:      a.boolean(),

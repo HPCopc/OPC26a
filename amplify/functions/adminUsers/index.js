@@ -102,6 +102,28 @@ export const handler = async (event) => {
         return ok();
       }
 
+      // A fresh invitation (new temporary password) for someone who never
+      // used theirs. Cognito only allows this while the account is still
+      // waiting for its first password (FORCE_CHANGE_PASSWORD).
+      if (body.action === "resend-invite") {
+        try {
+          await client.send(
+            new AdminCreateUserCommand({
+              UserPoolId: POOL,
+              Username: body.username,
+              MessageAction: "RESEND",
+              DesiredDeliveryMediums: ["EMAIL"],
+            })
+          );
+        } catch (err) {
+          if (err?.name === "UnsupportedUserStateException") {
+            return error(400, "This person has already set a password. They can use 'Forgot password' on the sign-in page.");
+          }
+          throw err;
+        }
+        return ok();
+      }
+
       if (body.action === "disable") {
         await client.send(
           new AdminDisableUserCommand({

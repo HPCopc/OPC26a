@@ -47,6 +47,18 @@ backend.adminUsers.resources.lambda.addToRolePolicy(
   })
 );
 
+// Post-confirmation emails registration@ when someone creates an account.
+{
+  const pc = backend.postConfirmation.resources.lambda;
+  const pcStack = Stack.of(pc);
+  pc.addToRolePolicy(
+    new PolicyStatement({
+      actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+      resources: [`arn:aws:ses:${pcStack.region}:${pcStack.account}:identity/*`],
+    })
+  );
+}
+
 const apiStack = backend.createStack('adminUserApiStack');
 
 const httpApi = new HttpApi(apiStack, 'AdminUserApi', {

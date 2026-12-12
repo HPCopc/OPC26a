@@ -20,7 +20,7 @@ export const auth = defineAuth({
           `<p>Thank you for registering for the Opportunity Crudes Conference. ` +
           `An account was created for you on our website so you can see your registration ` +
           `and, after the conference, the proceedings.</p>` +
-          `<p>Sign in at https://main.d1lw1esjveekyl.amplifyapp.com/login with:</p>` +
+          `<p>Sign in at https://www.opportunitycrudes.com/login with:</p>` +
           `<p>Email: ${username()}<br>Temporary password: ${code()}</p>` +
           `<p>You will be asked to choose your own password. The temporary password expires in 7 days; ` +
           `if it does, contact registration@opportunitycrudes.com for a new one.</p>` +
@@ -47,12 +47,16 @@ export const auth = defineAuth({
       },
   },
   
-  // senders: {
-  //  email: {
-  //  fromEmail: "no-reply@verificationemail.com",
-  //  fromName: "Opportunity Crudes"
-  //  }
- // },
+  // Account emails (sign-up code, conference invitation, password reset) are
+  // sent through SES from registration@opportunitycrudes.com, the same address
+  // as the registration emails. That address is verified in SES (us-east-1).
+  senders: {
+    email: {
+      fromEmail: 'registration@opportunitycrudes.com',
+      fromName: 'Opportunity Crudes',
+      replyTo: 'registration@opportunitycrudes.com',
+    },
+  },
 
  // emailSettings: {servicePlan: "COGNITO_DEFAULT" },
   // Add the post-confirmation trigger

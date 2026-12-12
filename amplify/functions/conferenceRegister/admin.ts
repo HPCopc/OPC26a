@@ -7,15 +7,15 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { parseMeals } from '../../shared/conferenceEvent';
-import { isEmail, paymentSummary, type Payment, type PersonInput } from '../../shared/registration';
+import { parseMeals, parseSettings } from '../../shared/conferenceEvent';
+import { isEmail, paymentSummary, SINGLE_MAX, type Payment, type PersonInput } from '../../shared/registration';
 import {
   T, db, localToday, attendeesOf, parseList,
   type AttendeeItem, type EventItem, type Identity, type Item, type RegistrationItem, type Av,
 } from './db';
-import { blockedDomain, ensureAccount, existingRegistration } from './people';
+import { activeAttendeeCount, blockedDomain, ensureAccount, existingRegistration } from './people';
 import {
-  load, sendAttendeeCancelled, sendInvoice, sendReceipt, sendRegisteredEmails,
+  load, sendAttendeeCancelled, sendInvoice, sendReceipt, sendReactivated, sendRegisteredEmails,
   sendRegistrationCancelled, sendReminder, sendReplaced,
 } from './notify';
 import { buildPdf, personName } from './pdf';
@@ -67,6 +67,29 @@ function paymentFields(totalCents: number, payments: Payment[]): Item {
     paymentReference: lastPay?.reference ?? null,
   };
 }
+
+/**
+ * Problems with making these cancelled attendees active again: someone has
+ * registered again elsewhere in the meantime, or the event is full.
+ */
+async function reactivationProblem(eventId: string, people: AttendeeItem[]): Promise<string | null> {
+  for (const a of people) {
+    const other = await existingRegistration(eventId, a.email);
+    if (other) return `${personName(a)} <${a.email}> is already registered again (${other}). Cancel that one first, or leave this one cancelled.`;
+  }
+  const event = (await db.get(T.event, { eventId })) as EventItem | undefined;
+  if (event?.capacity) {
+    const taken = await activeAttendeeCount(eventId);
+    if (taken + people.length > event.capacity) {
+      return `The event is full (${taken} of ${event.capacity} places taken); ${people.length} more can't be added. Raise the capacity first if you want to allow it.`;
+    }
+  }
+  return null;
+}
+
+/** No amount given: use the default. Otherwise whole cents, or null if invalid. */
+const totalOr = (v: unknown, fallback: number): number | null =>
+  v === undefined || v === null || v === '' ? fallback : cents(v);
 
 /** Runs an email step; a failed email never undoes the saved change. */
 async function tryEmail(what: string, fn: () => Promise<void>): Promise<string | null> {
@@ -146,7 +169,9 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
       const attendees = await attendeesOf(reg.id);
       const active = attendees.filter(a => a.status === 'active');
       const now = new Date().toISOString();
-      for (const a of active) await db.set(T.attendee, { id: a.id }, { status: 'cancelled', updatedAt: now });
+      for (const a of active) {
+        await db.set(T.attendee, { id: a.id }, { status: 'cancelled', cancelledWithRegistration: true, updatedAt: now });
+      }
       await saveReg(reg, by,
         `Registration cancelled (amount owed now $${(newTotal / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
         { status: 'cancelled', totalCents: newTotal, ...paymentFields(newTotal, parseList<Payment>(reg.payments)) });
@@ -163,11 +188,57 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
       const newTotal = cents(input.newTotalCents);
       if (newTotal === null) return fail('Enter the new total.');
       const now = new Date().toISOString();
-      await db.set(T.attendee, { id: a.id }, { status: 'cancelled', updatedAt: now });
+      await db.set(T.attendee, { id: a.id }, { status: 'cancelled', cancelledWithRegistration: false, updatedAt: now });
       await saveReg(reg, by,
         `Attendee cancelled: ${personName(a)} <${a.email}> (total now $${(newTotal / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
         { totalCents: newTotal, ...paymentFields(newTotal, parseList<Payment>(reg.payments)) });
       const warn = notify ? await tryEmail(`cancel attendee ${reg.number}`, () => sendAttendeeCancelled(reg.id, a)) : null;
+      return { ok: true, warning: warn };
+    }
+
+    // A cancelled registration back to active, same number, with the
+    // attendees who were cancelled along with it.
+    case 'reactivateRegistration': {
+      const reg = await getReg(input.registrationId);
+      if (reg.status !== 'cancelled') return fail('This registration is not cancelled.');
+      const cancelled = (await attendeesOf(reg.id)).filter(a => a.status === 'cancelled');
+      const flagged = cancelled.filter(a => a.cancelledWithRegistration === true);
+      const people = flagged.length ? flagged : cancelled;
+      if (!people.length) return fail('There are no cancelled attendees to reinstate.');
+      const problem = await reactivationProblem(reg.eventId, people);
+      if (problem) return fail(problem);
+      const newTotal = totalOr(input.newTotalCents, people.reduce((t, a) => t + (a.priceCents ?? 0), 0));
+      if (newTotal === null) return fail('Enter the new total.');
+      const now = new Date().toISOString();
+      for (const a of people) {
+        await db.set(T.attendee, { id: a.id }, { status: 'active', cancelledWithRegistration: false, updatedAt: now });
+      }
+      await saveReg(reg, by,
+        `Registration reinstated with ${people.length} attendee${people.length > 1 ? 's' : ''} (total now $${(newTotal / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
+        { status: 'active', totalCents: newTotal, remindersSent: '[]', ...paymentFields(newTotal, parseList<Payment>(reg.payments)) });
+      const warn = notify ? await tryEmail(`reinstate ${reg.number}`, () => sendReactivated(reg.id, people, true)) : null;
+      return { ok: true, warning: warn };
+    }
+
+    // One cancelled attendee back onto a registration that is still active.
+    case 'reactivateAttendee': {
+      const a = await getAttendee(input.attendeeId);
+      if (a.status !== 'cancelled') return fail('This attendee is not cancelled.');
+      const reg = await getReg(a.registrationId);
+      if (reg.status === 'cancelled') return fail('The whole registration is cancelled: reinstate the registration instead.');
+      const activeNow = (await attendeesOf(reg.id)).filter(x => x.status === 'active').length;
+      const event = (await db.get(T.event, { eventId: reg.eventId })) as EventItem | undefined;
+      const max = reg.type === 'group' ? parseSettings(event?.settings, '').maxGroupSize : SINGLE_MAX;
+      if (activeNow + 1 > max) return fail(`This registration already has ${activeNow} attendees; the most allowed is ${max}.`);
+      const problem = await reactivationProblem(reg.eventId, [a]);
+      if (problem) return fail(problem);
+      const newTotal = totalOr(input.newTotalCents, (reg.totalCents ?? 0) + (a.priceCents ?? 0));
+      if (newTotal === null) return fail('Enter the new total.');
+      await db.set(T.attendee, { id: a.id }, { status: 'active', cancelledWithRegistration: false, updatedAt: new Date().toISOString() });
+      await saveReg(reg, by,
+        `Attendee reinstated: ${personName(a)} <${a.email}> (total now $${(newTotal / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
+        { totalCents: newTotal, ...paymentFields(newTotal, parseList<Payment>(reg.payments)) });
+      const warn = notify ? await tryEmail(`reinstate attendee ${reg.number}`, () => sendReactivated(reg.id, [a], false)) : null;
       return { ok: true, warning: warn };
     }
 

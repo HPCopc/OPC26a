@@ -4,6 +4,7 @@ import { generateClient } from 'aws-amplify/data';
 import { getAmplifyDataClientConfig } from '@aws-amplify/backend/function/runtime';
 import { env } from '$amplify/env/post-confirmation';
 import type { Schema } from '../../data/resource';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 
 console.log('🔧 Loading Lambda function...');
 
@@ -33,6 +34,38 @@ async function getClient() {
 const writeError = (op: string, errors: unknown) =>
   Object.assign(new Error(`UserProfile ${op} failed`), { errors });
 
+// ── New sign-up notice ──────────────────────────────────────────────────────
+// Someone created an account with the Register button: tell the office.
+// Accounts made by a conference registration already have a profile (made by
+// the registration function), so they don't trigger this; the office gets
+// that registration's confirmation copy instead.
+const OFFICE = 'registration@opportunitycrudes.com';
+const ses = new SESv2Client({});
+
+async function notifyNewSignUp(p: { email: string; givenName: string; familyName: string; companyName: string }) {
+  const name = [p.givenName, p.familyName].filter(Boolean).join(' ') || '(no name)';
+  const when = new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'long', timeStyle: 'short' });
+  const text = [
+    'A new account was created on www.opportunitycrudes.com.',
+    '',
+    `Name:    ${name}`,
+    `Email:   ${p.email}`,
+    `Company: ${p.companyName || '(not given)'}`,
+    `When:    ${when} (Central)`,
+    '',
+    'You can see all accounts in Admin > Users.',
+  ].join('\n');
+  await ses.send(new SendEmailCommand({
+    FromEmailAddress: `Opportunity Crudes Website <${OFFICE}>`,
+    Destination: { ToAddresses: [OFFICE] },
+    ReplyToAddresses: p.email ? [p.email] : undefined,
+    Content: { Simple: {
+      Subject: { Data: `New account: ${name}${p.companyName ? ` (${p.companyName})` : ''}`, Charset: 'UTF-8' },
+      Body: { Text: { Data: text, Charset: 'UTF-8' } },
+    } },
+  }));
+}
+
 // Small helpers to sanitize optional attributes
 const s = (v?: string | null) => (typeof v === 'string' ? v.trim() : '');
 const toLower = (v?: string | null) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
@@ -46,6 +79,9 @@ export const handler: PostConfirmationTriggerHandler = async (event) => {
 const companyName = s(event.request.userAttributes['custom:companyName'] ?? event.request.userAttributes.companyName);
 
  console.log(`Post-confirmation triggered for user: ${sub} (${event.triggerSource})`);
+ // Only a brand-new sign-up (not a password reset, not an account a
+ // conference registration made) gets the office notice.
+ let newSignUp = false;
 
  try {
   const client = await getClient();
@@ -73,6 +109,7 @@ console.log('📊 Get result:', JSON.stringify(existing, null, 2));
    console.log(`✅ Profile updated successfully for: ${sub}`);
 
   } else {
+   newSignUp = event.triggerSource === 'PostConfirmation_ConfirmSignUp';
 
    // Create new profile
    const result = await client.models.UserProfile.create({
@@ -136,6 +173,14 @@ console.log('📊 Create result:', JSON.stringify(result, null, 2));
   // sign in; onboarding creates the missing profile on their next login.
   if (!recovered) {
    console.error(`PROFILE_WRITE_FAILED sub=${sub} trigger=${event.triggerSource}`);
+  }
+ }
+
+ if (newSignUp) {
+  try {
+   await notifyNewSignUp({ email, givenName, familyName, companyName });
+  } catch (err) {
+   console.error(`SIGNUP_NOTICE_FAILED email=${email}`, err);
   }
  }
 

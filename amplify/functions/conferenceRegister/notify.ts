@@ -49,11 +49,25 @@ const contactName = (r: RegistrationItem) =>
 
 const subj = (r: RegistrationItem, s: string) => `${r.isTest ? '[TEST] ' : ''}${s}`;
 
+const office = (s: EventSettings) => s.invoiceEmail || SENDER;
+
+/** For people whose account was created by the registration. */
+const signInHelp = (s: EventSettings) => [
+  `Didn't get your sign-in email, or it expired? Write to ${office(s)}`,
+  'and we will send you a new one.',
+];
+
+const changedMind = (s: EventSettings) => [
+  '',
+  `Changed your mind? Reply to this email or write to ${office(s)}`,
+  'and we will reinstate your registration.',
+];
+
 function signOff(s: EventSettings) {
   return [
     '',
     'If anything needs changing, reply to this email or write to',
-    `${s.invoiceEmail || SENDER}.`,
+    `${office(s)}.`,
     '',
     'Opportunity Crudes Conference',
     SITE,
@@ -98,8 +112,8 @@ function mealText(l: Loaded, a: AttendeeItem) {
 }
 
 async function send(l: Loaded, to: string[], subject: string, text: string, attachments?: Attachment[]) {
-  const office = l.settings.invoiceEmail || SENDER;
-  await sendMail({ to, subject: subj(l.reg, subject), text, attachments, replyTo: office, bcc: [office] });
+  const officeAddr = office(l.settings);
+  await sendMail({ to, subject: subj(l.reg, subject), text, attachments, replyTo: officeAddr, bcc: [officeAddr] });
 }
 
 // ── Registered ───────────────────────────────────────────────────────────────
@@ -124,6 +138,7 @@ export async function sendRegisteredEmails(registrationId: string) {
     '',
     'Each attendee also receives their own confirmation. People without an',
     'account on our site are sent an invitation to set a password.',
+    ...signInHelp(l.settings),
     signOff(l.settings),
   ].join('\n'), [await pdf('invoice', l)]);
 
@@ -148,6 +163,9 @@ async function sendAttendeeNote(l: Loaded, a: AttendeeItem, replacing?: Attendee
     mealText(l, a),
     '',
     'Payment is handled by the person who registered you.',
+    '',
+    `You can see your registration after signing in at ${SITE}/login.`,
+    ...signInHelp(l.settings),
     signOff(l.settings),
   ].join('\n'));
 }
@@ -207,6 +225,7 @@ export async function sendRegistrationCancelled(registrationId: string, wereActi
       : m.balanceCents < 0
         ? [`A refund of ${formatCents(-m.balanceCents)} is due to you. We will be in touch about it.`]
         : ['Nothing further is owed.']),
+    ...changedMind(l.settings),
     signOff(l.settings),
   ].join('\n'), m.balanceCents > 0 ? [await pdf('invoice', l)] : undefined);
 
@@ -215,6 +234,7 @@ export async function sendRegistrationCancelled(registrationId: string, wereActi
       `Dear ${personName(a) || 'attendee'},`,
       '',
       `Your registration (${l.reg.number}) for ${l.event.name} has been cancelled.`,
+      ...changedMind(l.settings),
       signOff(l.settings),
     ].join('\n'));
   }
@@ -238,6 +258,7 @@ export async function sendAttendeeCancelled(registrationId: string, a: AttendeeI
       : 'Nothing further is owed.',
     '',
     'An updated invoice is attached.',
+    ...changedMind(l.settings),
     signOff(l.settings),
   ].join('\n'), [await pdf('invoice', l)]);
 
@@ -246,6 +267,56 @@ export async function sendAttendeeCancelled(registrationId: string, a: AttendeeI
       `Dear ${personName(a) || 'attendee'},`,
       '',
       `Your place on registration ${l.reg.number} for ${l.event.name} has been cancelled.`,
+      ...changedMind(l.settings),
+      signOff(l.settings),
+    ].join('\n'));
+  }
+}
+
+// ── Reinstated ───────────────────────────────────────────────────────────────
+
+/**
+ * A cancelled registration (whole) or attendee is active again. The contact
+ * gets the updated invoice; each reinstated attendee gets their own note.
+ */
+export async function sendReactivated(registrationId: string, people: AttendeeItem[], whole: boolean) {
+  const l = await load(registrationId);
+  const m = money(l);
+  await send(l, [l.reg.contactEmail ?? ''], `Registration reinstated: ${l.reg.number}`, [
+    `Dear ${contactName(l.reg)},`,
+    '',
+    whole
+      ? `Registration ${l.reg.number} has been reinstated for:`
+      : `${people.map(personName).join(', ')} ${people.length > 1 ? 'have' : 'has'} been reinstated on registration ${l.reg.number} for:`,
+    eventLine(l.event),
+    '',
+    'Attendees:',
+    attendeeLines(l),
+    '',
+    `Total: ${formatCents(l.reg.totalCents ?? 0)}`,
+    ...(m.netPaidCents ? [`Paid: ${formatCents(m.netPaidCents)}`] : []),
+    m.balanceCents > 0
+      ? `Balance due: ${formatCents(m.balanceCents)} by ${longDate(l.reg.dueDate ?? '')}`
+      : m.balanceCents < 0 ? `A refund of ${formatCents(-m.balanceCents)} is due to you. We will be in touch about it.`
+      : 'Nothing further is owed.',
+    ...(m.balanceCents > 0 ? ['', howToPay(l)] : []),
+    '',
+    'An updated invoice is attached.',
+    signOff(l.settings),
+  ].join('\n'), [await pdf('invoice', l)]);
+
+  for (const a of people.filter(x => x.email !== l.reg.contactEmail)) {
+    await send(l, [a.email], `Registration reinstated: ${l.event.name}`, [
+      `Dear ${personName(a) || 'attendee'},`,
+      '',
+      `Your registration (${l.reg.number}) for the event below has been reinstated:`,
+      eventLine(l.event),
+      '',
+      `Attendance: ${a.attendance === 'virtual' ? 'virtual' : 'in person'}`,
+      ...(a.badgeName ? [`Badge name: ${a.badgeName}`] : []),
+      mealText(l, a),
+      '',
+      'Payment is handled by the person who registered you.',
       signOff(l.settings),
     ].join('\n'));
   }

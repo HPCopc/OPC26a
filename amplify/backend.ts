@@ -108,6 +108,15 @@ backend.addOutput({
     tables[model].grantReadWriteData(fn.resources.lambda);
     fn.addEnvironment(envName, tables[model].tableName);
   }
+  // grantReadWriteData covers only the tables themselves (Amplify's table
+  // references don't list their indexes), so allow queries on the indexes too,
+  // e.g. Attendee/index/attendeesByEmail.
+  fn.resources.lambda.addToRolePolicy(
+    new PolicyStatement({
+      actions: ['dynamodb:Query'],
+      resources: Object.keys(used).map(m => `${tables[m].tableArn}/index/*`),
+    })
+  );
   fn.addEnvironment('COGNITO_USER_POOL_ID', USER_POOL_ID);
   const regStack = Stack.of(fn.resources.lambda);
   fn.resources.lambda.addToRolePolicy(

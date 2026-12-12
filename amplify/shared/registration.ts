@@ -10,8 +10,12 @@ import type { RegistrationType } from './conferenceEvent';
 export type Attendance = 'in_person' | 'virtual';
 export type PaymentMethod = 'check' | 'wire' | 'card';
 
-/** Individual registrations cover 1–2 people; groups start at 3 (up to the event's maxGroupSize). */
-export const SINGLE_MAX = 2;
+/**
+ * Individual = 1 person in person; Virtual = 1 person online (no group rate);
+ * Group = 3 up to the event's maxGroupSize, all in person. Two people each
+ * register on their own.
+ */
+export const SINGLE_MAX = 1;
 export const GROUP_MIN = 3;
 
 /** Payment methods offered now. Card is added once Clover is connected. */
@@ -120,11 +124,11 @@ export function registrationProblems(r: RegistrationInput, maxGroupSize: number)
   const n = r.attendees.length;
 
   if (r.type === 'single') {
-    if (n < 1 || n > SINGLE_MAX) out.push(`An individual registration is for 1 or ${SINGLE_MAX} people. For more, choose Group.`);
+    if (n !== 1) out.push(`An individual registration is for one person. Two people each register separately; for ${GROUP_MIN} or more, choose Group.`);
   } else if (r.type === 'virtual') {
     if (n !== 1) out.push('Please enter exactly one attendee.');
   } else if (r.type === 'group') {
-    if (n < GROUP_MIN) out.push(`A group needs at least ${GROUP_MIN} attendees. For 1 or ${SINGLE_MAX} people, choose Individual.`);
+    if (n < GROUP_MIN) out.push(`A group needs at least ${GROUP_MIN} attendees. For 1 or 2 people, each person registers separately as Individual.`);
     if (n > maxGroupSize) out.push(`A group can have at most ${maxGroupSize} attendees.`);
   } else {
     out.push('Please choose a registration type.');

@@ -273,8 +273,8 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       <Box title="1. Registration type">
         <div className="grid sm:grid-cols-3 gap-3">
           {([
-            { t: 'single',  label: 'Individual', sub: `1 or ${SINGLE_MAX} people, in person`,
-              price: price && `${formatCents(price.singleCents)} each` },
+            { t: 'single',  label: 'Individual', sub: 'One person, in person',
+              price: price && `${formatCents(price.singleCents)}` },
             { t: 'group',   label: 'Group', sub: `${GROUP_MIN}–${maxGroup} people, in person, one invoice`,
               price: price && `${formatCents(price.groupCents)} each` },
             { t: 'virtual', label: 'Virtual attendee', sub: 'One person, online',
@@ -289,6 +289,9 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
             </button>
           ))}
         </div>
+        <p className="text-sm text-gray-600">
+          Two people? Each person registers separately. For {GROUP_MIN} or more in person, choose Group.
+        </p>
         {price && (
           <p className="text-xs text-gray-500">Prices shown are for registrations made by {dateLabel(price.until)}.</p>
         )}
@@ -364,12 +367,6 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
             </div>
           ))}
         </div>
-        {type === 'single' && attendees.length < SINGLE_MAX && (
-          <button type="button" onClick={addAttendee}
-            className="px-4 py-2 border border-gray-300 rounded text-sm font-medium hover:bg-gray-50">
-            + Add a second person
-          </button>
-        )}
         {type === 'group' && attendees.length < maxGroup && (
           <button type="button" onClick={addAttendee}
             className="px-4 py-2 border border-gray-300 rounded text-sm font-medium hover:bg-gray-50">

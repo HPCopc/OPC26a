@@ -1,7 +1,7 @@
 'use client';
 // Sign In / Register form (Cognito via the Amplify Authenticator).
 // /login opens on the Sign In tab, /register on the Register tab.
-import { Authenticator } from '@aws-amplify/ui-react';
+import { Authenticator, Button, useAuthenticator } from '@aws-amplify/ui-react';
 import '@aws-amplify/ui-react/styles.css';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
@@ -102,6 +102,29 @@ const services = {
   },
 };
 
+// Under the Sign in form only (not on Create Account, and gone once signed
+// in). Replacing the footer drops Amplify's own "Forgot your password?" link,
+// so it is rebuilt here.
+function SignInFooter() {
+  const { toForgotPassword } = useAuthenticator();
+  return (
+    <div className="flex flex-col items-center gap-2 px-8 pb-6">
+      <Button fontWeight="normal" onClick={toForgotPassword} size="small" variation="link">
+        {I18n.get('Forgot your password?')}
+      </Button>
+      <p className="text-center text-xs text-gray-500">
+        Registered for the conference but didn&apos;t get your sign-in email, or it expired?
+        Write to{' '}
+        <a href="mailto:registration@opportunitycrudes.com" className="underline">
+          registration@opportunitycrudes.com
+        </a>.
+      </p>
+    </div>
+  );
+}
+
+const components = { SignIn: { Footer: SignInFooter } };
+
 export default function AuthPage({ initialState }: { initialState: 'signIn' | 'signUp' }) {
   const router = useRouter();
 
@@ -136,12 +159,13 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
   }, [router]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 py-8">
+    <div className="flex items-center justify-center min-h-screen bg-gray-50 py-8">
       <Authenticator
         formFields={formFields}
         initialState={initialState}
         loginMechanisms={['email']}
         services={services}
+        components={components}
       >
         {() => (
           <div className="flex items-center justify-center py-8">
@@ -150,15 +174,6 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
           </div>
         )}
       </Authenticator>
-      <p className="mt-4 max-w-md px-4 text-center text-sm text-gray-600">
-        Registered for the conference but didn&apos;t get your sign-in email, or it expired?
-        Write to{' '}
-        <a href="mailto:registration@opportunitycrudes.com" className="text-blue-700 underline">
-          registration@opportunitycrudes.com
-        </a>{' '}
-        and we&apos;ll send you a new one. Signed up but didn&apos;t enter the code? Sign in with
-        your email and password to get a new code.
-      </p>
     </div>
   );
 }

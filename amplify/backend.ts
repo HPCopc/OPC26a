@@ -125,4 +125,12 @@ backend.addOutput({
       resources: [`arn:aws:cognito-idp:${regStack.region}:${regStack.account}:userpool/${USER_POOL_ID}`],
     })
   );
+  // Registration emails (confirmations, invoices, receipts, reminders) are
+  // sent from registration@opportunitycrudes.com (domain verified in SES).
+  fn.resources.lambda.addToRolePolicy(
+    new PolicyStatement({
+      actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+      resources: [`arn:aws:ses:${regStack.region}:${regStack.account}:identity/*`],
+    })
+  );
 }

@@ -12,6 +12,7 @@ const navItems = [
   { href: '/admin/contents', label: 'Content Manager', icon: '📝' },
   { href: '/admin/images',   label: 'Images',          icon: '🖼️' },
   { href: '/admin/events',   label: 'Conference Events', icon: '🎟️' },
+  { href: '/admin/registrations', label: 'Registrations', icon: '🧾' },
   { href: '/admin/users',    label: 'User Management', icon: '👥' },
   { href: '/admin/blocked-emails', label: 'Blocked Emails', icon: '🚫' },
 ];

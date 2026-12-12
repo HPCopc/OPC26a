@@ -8,20 +8,14 @@
  * taken from the browser). After saving, each person (contact + attendees)
  * is matched to a site account by email, or an account is created and
  * Cognito emails them an invitation; their profile is marked with the event.
- * Account problems never undo a saved registration.
+ * Account and email problems never undo a saved registration.
+ *
+ * Also: conferenceRegistrationAdmin (admin actions, see admin.ts) and the
+ * daily payment-reminder run (no AppSync arguments).
  */
 
 import type { AppSyncResolverHandler } from 'aws-lambda';
 import { randomUUID } from 'node:crypto';
-import {
-  DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, ScanCommand,
-  TransactWriteItemsCommand, UpdateItemCommand, type AttributeValue,
-} from '@aws-sdk/client-dynamodb';
-import {
-  CognitoIdentityProviderClient, ListUsersCommand, AdminCreateUserCommand,
-  type AttributeType,
-} from '@aws-sdk/client-cognito-identity-provider';
-import { isDisposableEmailDomain } from 'disposable-email-domains-js';
 import {
   parsePrices, parseMeals, parseSettings, periodFor, attendeePriceCents, dueDate,
   type EventSettings,
@@ -30,117 +24,10 @@ import {
   registrationProblems, registrationNumber, ENABLED_PAYMENT_METHODS,
   type RegistrationInput, type RegistrationInfo, type RegistrationResult, type PersonInput,
 } from '../../shared/registration';
-import { domainCandidates, isDefaultBlocked } from '../../shared/blockedEmailDomains';
-
-const T = {
-  event:     process.env.TABLE_CONFERENCE_EVENT!,
-  reg:       process.env.TABLE_REGISTRATION!,
-  attendee:  process.env.TABLE_ATTENDEE!,
-  profile:   process.env.TABLE_USER_PROFILE!,
-  blocked:   process.env.TABLE_BLOCKED_EMAIL_DOMAIN!,
-};
-const USER_POOL_ID = process.env.COGNITO_USER_POOL_ID!;
-
-const ddb = new DynamoDBClient({});
-
-// ── Minimal DynamoDB value conversion ────────────────────────────────────────
-// Our items hold only strings, numbers, booleans and null (undefined is left
-// out). Written here rather than using @aws-sdk/lib-dynamodb, whose types
-// clash with this project's pinned SDK versions.
-type Item = Record<string, unknown>;
-type Av = AttributeValue;
-
-function toAv(v: unknown): Av | undefined {
-  if (v === undefined) return undefined;
-  if (v === null) return { NULL: true };
-  if (typeof v === 'string') return { S: v };
-  if (typeof v === 'number') return { N: String(v) };
-  if (typeof v === 'boolean') return { BOOL: v };
-  if (Array.isArray(v)) return { L: v.map(toAv).filter((x): x is Av => !!x) };
-  if (typeof v === 'object') return { M: marshall(v as Item) };
-  throw new Error(`Unsupported value type: ${typeof v}`);
-}
-function marshall(item: Item): Record<string, Av> {
-  const out: Record<string, Av> = {};
-  for (const [k, v] of Object.entries(item)) {
-    const av = toAv(v);
-    if (av) out[k] = av;
-  }
-  return out;
-}
-function fromAv(av: Av): unknown {
-  if (av.S !== undefined) return av.S;
-  if (av.N !== undefined) return Number(av.N);
-  if (av.BOOL !== undefined) return av.BOOL;
-  if (av.NULL) return null;
-  if (av.L) return av.L.map(fromAv);
-  if (av.M) return unmarshall(av.M);
-  return undefined;
-}
-function unmarshall(m: Record<string, Av>): Item {
-  const out: Item = {};
-  for (const [k, v] of Object.entries(m)) out[k] = fromAv(v);
-  return out;
-}
-
-// Small wrappers in the shape the code below uses.
-type QueryArgs = {
-  TableName: string; IndexName?: string; KeyConditionExpression: string;
-  FilterExpression?: string; ExpressionAttributeNames?: Record<string, string>;
-  ExpressionAttributeValues: Item; Select?: 'COUNT'; ExclusiveStartKey?: Record<string, Av>;
-};
-const db = {
-  async get(TableName: string, key: Item): Promise<Item | undefined> {
-    const r = await ddb.send(new GetItemCommand({ TableName, Key: marshall(key) }));
-    return r.Item ? unmarshall(r.Item) : undefined;
-  },
-  async put(TableName: string, item: Item, ConditionExpression?: string) {
-    await ddb.send(new PutItemCommand({ TableName, Item: marshall(item), ConditionExpression }));
-  },
-  async scan(TableName: string, ExclusiveStartKey?: Record<string, Av>) {
-    const r = await ddb.send(new ScanCommand({ TableName, ExclusiveStartKey }));
-    return { items: (r.Items ?? []).map(unmarshall), next: r.LastEvaluatedKey };
-  },
-  async query(a: QueryArgs) {
-    const r = await ddb.send(new QueryCommand({ ...a, ExpressionAttributeValues: marshall(a.ExpressionAttributeValues) }));
-    return { items: (r.Items ?? []).map(unmarshall), count: r.Count ?? 0, next: r.LastEvaluatedKey };
-  },
-  async update(TableName: string, key: Item, UpdateExpression: string, values: Item, returnNew = false) {
-    const r = await ddb.send(new UpdateItemCommand({
-      TableName, Key: marshall(key), UpdateExpression,
-      ExpressionAttributeValues: marshall(values),
-      ReturnValues: returnNew ? 'UPDATED_NEW' : undefined,
-    }));
-    return r.Attributes ? unmarshall(r.Attributes) : undefined;
-  },
-  async transactPut(puts: { TableName: string; Item: Item }[]) {
-    await ddb.send(new TransactWriteItemsCommand({
-      TransactItems: puts.map(p => ({
-        Put: { TableName: p.TableName, Item: marshall(p.Item), ConditionExpression: 'attribute_not_exists(id)' },
-      })),
-    }));
-  },
-};
-const cognito = new CognitoIdentityProviderClient({});
-
-// The conference is in Houston: prices and due dates follow Central time.
-const localToday = () =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
-
-type Identity = { sub?: string; groups?: string[] | null; claims?: Record<string, unknown> } | null | undefined;
-
-function isAdmin(identity: Identity): boolean {
-  const groups = identity?.groups ?? (identity?.claims?.['cognito:groups'] as string[] | undefined) ?? [];
-  return Array.isArray(groups) && groups.includes('ADMINS');
-}
-
-type EventItem = {
-  eventId: string; name: string; startDate: string; endDate: string;
-  venue?: string; city?: string; status?: string; capacity?: number | null;
-  prices?: string; meals?: string; settings?: string;
-};
+import { T, db, localToday, isAdmin, type Av, type Identity, type EventItem } from './db';
+import { blockedDomain, activeAttendeeCount, existingRegistration, ensureAccount } from './people';
+import { adminAction, runReminders } from './admin';
+import { sendRegisteredEmails } from './notify';
 
 // ── Event lookup ─────────────────────────────────────────────────────────────
 
@@ -213,141 +100,6 @@ async function info(eventId: string | undefined, identity: Identity): Promise<Re
     paymentMethods: ENABLED_PAYMENT_METHODS,
     paymentDueText: paymentDueText(settings),
   };
-}
-
-// ── Email domain rules (same as sign-up) ─────────────────────────────────────
-
-const EXTRA_BLOCKED = new Set(['tempmail.com', 'throwaway.email']);
-
-async function blockedDomain(email: string): Promise<string | null> {
-  const domain = email.split('@')[1]?.toLowerCase() ?? '';
-  if (!domain) return domain;
-  if (EXTRA_BLOCKED.has(domain) || isDisposableEmailDomain(domain)) return domain;
-  try {
-    const hits = await Promise.all(domainCandidates(domain).map(d => db.get(T.blocked, { domain: d })));
-    return hits.some(Boolean) ? domain : null;
-  } catch (err) {
-    console.error(`BLOCKLIST_LOOKUP_FAILED domain=${domain}`, err);
-    return isDefaultBlocked(domain) ? domain : null;
-  }
-}
-
-// ── Capacity and duplicates ──────────────────────────────────────────────────
-
-async function activeAttendeeCount(eventId: string): Promise<number> {
-  let count = 0;
-  let start: Record<string, Av> | undefined;
-  do {
-    const r = await db.query({
-      TableName: T.attendee,
-      IndexName: 'attendeesByEventId',
-      KeyConditionExpression: 'eventId = :e',
-      FilterExpression: '#s = :active',
-      ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':e': eventId, ':active': 'active' },
-      Select: 'COUNT',
-      ExclusiveStartKey: start,
-    });
-    count += r.count;
-    start = r.next;
-  } while (start);
-  return count;
-}
-
-/** The registration number an email is already actively registered under, if any. */
-async function existingRegistration(eventId: string, email: string): Promise<string | null> {
-  const r = await db.query({
-    TableName: T.attendee,
-    IndexName: 'attendeesByEmail',
-    KeyConditionExpression: 'email = :m',
-    FilterExpression: 'eventId = :e AND #s = :active',
-    ExpressionAttributeNames: { '#s': 'status' },
-    ExpressionAttributeValues: { ':m': email, ':e': eventId, ':active': 'active' },
-  });
-  const hit = r.items[0] as { number?: string } | undefined;
-  return hit ? hit.number ?? 'an earlier registration' : null;
-}
-
-// ── Accounts ─────────────────────────────────────────────────────────────────
-
-const attr = (attrs: AttributeType[] | undefined, name: string) =>
-  attrs?.find(a => a.Name === name)?.Value;
-
-async function findUserSub(email: string): Promise<string | null> {
-  const r = await cognito.send(new ListUsersCommand({
-    UserPoolId: USER_POOL_ID, Filter: `email = "${email}"`, Limit: 1,
-  }));
-  return attr(r.Users?.[0]?.Attributes, 'sub') ?? null;
-}
-
-/** The person's account (found or created) with the event added to their profile. */
-async function ensureAccount(p: PersonInput, eventId: string): Promise<string | null> {
-  const email = p.email.trim().toLowerCase();
-  let sub = await findUserSub(email);
-  let created = false;
-
-  if (!sub) {
-    try {
-      const r = await cognito.send(new AdminCreateUserCommand({
-        UserPoolId: USER_POOL_ID,
-        Username: email,
-        UserAttributes: [
-          { Name: 'email', Value: email },
-          { Name: 'email_verified', Value: 'true' },
-          { Name: 'given_name', Value: p.firstName.trim() },
-          { Name: 'family_name', Value: p.lastName.trim() },
-          { Name: 'custom:companyName', Value: p.company.trim() },
-        ],
-        DesiredDeliveryMediums: ['EMAIL'],   // Cognito emails the invitation (see auth/resource.ts)
-      }));
-      sub = attr(r.User?.Attributes, 'sub') ?? null;
-      created = true;
-    } catch (err) {
-      if ((err as { name?: string }).name === 'UsernameExistsException') sub = await findUserSub(email);
-      else throw err;
-    }
-  }
-  if (!sub) return null;
-
-  const now = new Date().toISOString();
-  const existing = (await db.get(T.profile, { id: sub })) as { conferences?: string } | undefined;
-
-  const marks: Record<string, string> = (() => {
-    try { return JSON.parse(existing?.conferences ?? '{}') ?? {}; } catch { return {}; }
-  })();
-  if (marks[eventId] !== 'attended') marks[eventId] = 'registered';
-
-  if (!existing) {
-    // Same shape the post-confirmation trigger creates (id === userId === sub).
-    await db.put(T.profile, {
-        id: sub, userId: sub, __typename: 'UserProfile',
-        email,
-        givenName:   p.firstName.trim(),
-        familyName:  p.lastName.trim(),
-        phoneNumber: '',
-        companyName: p.company.trim(),
-        jobTitle:    p.jobTitle.trim(),
-        addressLine1: '', city: '', state: '', zipCode: '',
-        country:     p.country.trim(),
-        subscriptionType: 'free',
-        profileCompleted: false,
-        conferences: JSON.stringify(marks),
-        createdAt: now, updatedAt: now,
-    }, 'attribute_not_exists(id)').catch(async err => {
-      // Created meanwhile by the sign-up trigger: just add the mark.
-      if ((err as { name?: string }).name !== 'ConditionalCheckFailedException') throw err;
-      await setMarks(sub!, marks, now);
-    });
-  } else {
-    await setMarks(sub, marks, now);
-  }
-  if (created) console.log(`ACCOUNT_CREATED email=${email} event=${eventId}`);
-  return sub;
-}
-
-function setMarks(sub: string, marks: Record<string, string>, now: string) {
-  return db.update(T.profile, { id: sub }, 'SET conferences = :c, updatedAt = :u',
-    { ':c': JSON.stringify(marks), ':u': now });
 }
 
 // ── Submit ───────────────────────────────────────────────────────────────────
@@ -507,6 +259,13 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
     }
   }
 
+  // Confirmation + invoice to the contact, a note to each attendee.
+  try {
+    await sendRegisteredEmails(registrationId);
+  } catch (err) {
+    console.error(`REGISTERED_EMAIL_FAILED number=${number}`, err);
+  }
+
   return {
     ok: true, number, totalCents, dueDate: due, paymentMethod: input.paymentMethod,
     attendeeCount: attendeeItems.length, preview,
@@ -519,6 +278,10 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
 // ── Entry ────────────────────────────────────────────────────────────────────
 
 export const handler: AppSyncResolverHandler<Record<string, unknown>, unknown> = async (event) => {
+  // The daily schedule invokes the function without AppSync arguments.
+  if (!(event as { arguments?: unknown }).arguments) {
+    return await runReminders();
+  }
   const identity = event.identity as Identity;
   // Amplify Gen2 passes the operation name at the top level (event.fieldName);
   // plain AppSync resolvers put it under event.info. Accept either, and fall
@@ -526,18 +289,25 @@ export const handler: AppSyncResolverHandler<Record<string, unknown>, unknown> =
   const loose = event as unknown as { fieldName?: string; info?: { fieldName?: string } };
   const args = (event.arguments ?? {}) as Record<string, unknown>;
   const fieldName = loose.info?.fieldName ?? loose.fieldName
-    ?? ('input' in args ? 'submitConferenceRegistration' : 'conferenceRegistrationInfo');
+    ?? ('action' in args ? 'conferenceRegistrationAdmin'
+      : 'input' in args ? 'submitConferenceRegistration' : 'conferenceRegistrationInfo');
   try {
     switch (fieldName) {
       case 'conferenceRegistrationInfo':
         return await info(args.eventId as string | undefined, identity);
       case 'submitConferenceRegistration':
         return await submit(args.input, identity);
+      case 'conferenceRegistrationAdmin':
+        if (!isAdmin(identity)) return { ok: false, error: 'Admins only.' };
+        return await adminAction(String(args.action ?? ''), args.input, identity);
       default:
         throw new Error(`Unknown field ${fieldName}`);
     }
   } catch (err) {
     console.error('REGISTRATION_ERROR', err);
+    if (fieldName === 'conferenceRegistrationAdmin') {
+      return { ok: false, error: `The action failed: ${(err as Error).message}` };
+    }
     if (fieldName === 'submitConferenceRegistration') {
       return fail('Something went wrong saving your registration. Please try again, or contact us.');
     }

@@ -22,6 +22,7 @@
     "@aws-sdk/client-cognito-identity-provider": "^3.1075.0",
     "@aws-sdk/client-dynamodb": "3.1075.0",
     "@aws-sdk/client-s3": "^3.1064.0",
+    "@aws-sdk/client-sesv2": "3.1075.0",
     "@aws-sdk/s3-request-presigner": "^3.1064.0",
     "@tiptap/extension-image": "^3.26.0",
     "@tiptap/extension-link": "^3.26.0",
@@ -31,6 +32,7 @@
     "aws-amplify": "^6.16.2",
     "disposable-email-domains-js": "^1.26.0",
     "next": "^15.1.6",
+    "pdf-lib": "1.17.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "sanitize-html": "^2.17.7"

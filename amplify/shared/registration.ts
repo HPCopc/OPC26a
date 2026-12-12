@@ -10,6 +10,10 @@ import type { RegistrationType } from './conferenceEvent';
 export type Attendance = 'in_person' | 'virtual';
 export type PaymentMethod = 'check' | 'wire' | 'card';
 
+/** Individual registrations cover 1–2 people; groups start at 3 (up to the event's maxGroupSize). */
+export const SINGLE_MAX = 2;
+export const GROUP_MIN = 3;
+
 /** Payment methods offered now. Card is added once Clover is connected. */
 export const ENABLED_PAYMENT_METHODS: PaymentMethod[] = ['check', 'wire'];
 
@@ -115,10 +119,12 @@ export function registrationProblems(r: RegistrationInput, maxGroupSize: number)
   const out: string[] = [];
   const n = r.attendees.length;
 
-  if (r.type === 'single' || r.type === 'virtual') {
+  if (r.type === 'single') {
+    if (n < 1 || n > SINGLE_MAX) out.push(`An individual registration is for 1 or ${SINGLE_MAX} people. For more, choose Group.`);
+  } else if (r.type === 'virtual') {
     if (n !== 1) out.push('Please enter exactly one attendee.');
   } else if (r.type === 'group') {
-    if (n < 2) out.push('A group needs at least 2 attendees.');
+    if (n < GROUP_MIN) out.push(`A group needs at least ${GROUP_MIN} attendees. For 1 or ${SINGLE_MAX} people, choose Individual.`);
     if (n > maxGroupSize) out.push(`A group can have at most ${maxGroupSize} attendees.`);
   } else {
     out.push('Please choose a registration type.');
@@ -128,12 +134,16 @@ export function registrationProblems(r: RegistrationInput, maxGroupSize: number)
 
   r.attendees.forEach((a, i) => {
     out.push(...personProblems(a, n > 1 ? `Attendee ${i + 1}` : 'Attendee', true));
-    if (r.type === 'single' && a.attendance !== 'in_person') out.push('A single registration is for in-person attendance.');
+    if (r.type === 'single' && a.attendance !== 'in_person') out.push('An individual registration is for in-person attendance.');
     if (r.type === 'virtual' && a.attendance !== 'virtual') out.push('A virtual registration is for virtual attendance.');
     for (const k of ['badgeName', 'dietary', 'accessibility'] as const) {
       if ((a[k] ?? '').length > 500) out.push(`Attendee ${i + 1}: ${k} is too long.`);
     }
   });
+
+  if (r.type === 'group' && r.attendees.some(a => a.attendance !== 'in_person')) {
+    out.push('Group attendees attend in person. Register virtual attendees separately.');
+  }
 
   const emails = r.attendees.map(a => a.email.trim().toLowerCase()).filter(Boolean);
   if (new Set(emails).size !== emails.length) out.push('Each attendee needs their own email address.');
@@ -145,3 +155,37 @@ export function registrationProblems(r: RegistrationInput, maxGroupSize: number)
 
 /** "conf27" + 42 → "OPC27-0042" */
 export const registrationNumber = (prefix: string, n: number) => `${prefix}-${String(n).padStart(4, '0')}`;
+
+// ── Payments (stage 3) ───────────────────────────────────────────────────────
+
+/** One money movement on a registration, stored in Registration.payments (JSON). */
+export type Payment = {
+  id:        string;
+  kind:      'payment' | 'refund';
+  date:      string;   // YYYY-MM-DD the money moved
+  cents:     number;   // always positive
+  method:    string;   // check | wire | card | other
+  reference: string;   // check number, wire reference…
+  at:        string;   // ISO time recorded
+  by:        string;   // admin who recorded it
+};
+
+export type PaymentStatus = 'pending' | 'partial' | 'paid' | 'overpaid' | 'refunded' | 'none';
+
+export function paymentSummary(totalCents: number, payments: Payment[]) {
+  const paidCents     = payments.filter(p => p.kind === 'payment').reduce((s, p) => s + p.cents, 0);
+  const refundedCents = payments.filter(p => p.kind === 'refund').reduce((s, p) => s + p.cents, 0);
+  const netPaidCents  = paidCents - refundedCents;
+  const balanceCents  = totalCents - netPaidCents;
+  let status: PaymentStatus;
+  if (totalCents <= 0) status = netPaidCents > 0 ? 'overpaid' : refundedCents > 0 ? 'refunded' : 'none';
+  else if (balanceCents < 0) status = 'overpaid';
+  else if (balanceCents === 0) status = 'paid';
+  else status = netPaidCents > 0 ? 'partial' : 'pending';
+  return { paidCents, refundedCents, netPaidCents, balanceCents, status };
+}
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  pending: 'Unpaid', partial: 'Part paid', paid: 'Paid', overpaid: 'Refund due',
+  refunded: 'Refunded', none: 'Nothing owed',
+};

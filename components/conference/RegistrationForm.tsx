@@ -11,7 +11,7 @@ import { formatCents, attendeePriceCents, type RegistrationType } from '@/amplif
 import {
   type AttendeeInput, type PersonInput, type PaymentMethod, type RegistrationInfo,
   type RegistrationResult, type RegistrationInput,
-  emptyAttendee, emptyPerson, registrationProblems,
+  emptyAttendee, emptyPerson, registrationProblems, SINGLE_MAX, GROUP_MIN,
 } from '@/amplify/shared/registration';
 import { useUserProfile } from '@/lib/useUserProfile';
 
@@ -155,7 +155,9 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
     setType(t);
     setProblems([]);
     const first = attendees[0] ?? emptyAttendee('in_person', allMealIds);
-    if (t === 'single') setAttendees([{ ...first, attendance: 'in_person', meals: first.meals.length ? first.meals : allMealIds }]);
+    const inPerson = (a: AttendeeInput): AttendeeInput =>
+      ({ ...a, attendance: 'in_person', meals: a.attendance === 'virtual' || !a.meals.length ? allMealIds : a.meals });
+    if (t === 'single') setAttendees((attendees.length ? attendees : [first]).slice(0, SINGLE_MAX).map(inPerson));
     if (t === 'virtual') setAttendees([{ ...first, attendance: 'virtual', meals: [] }]);
     if (t === 'group') {
       // Keep what was typed for the single attendee as the contact.
@@ -165,8 +167,8 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       };
       setContact(c);
       const base = contactAttends ? { ...first, ...c } : first;
-      const list = [{ ...base, attendance: base.attendance ?? 'in_person' } as AttendeeInput];
-      while (list.length < 2) list.push({ ...emptyAttendee('in_person', allMealIds), company: c.company, country: c.country });
+      const list = [inPerson(base), ...attendees.slice(1).map(inPerson)];
+      while (list.length < GROUP_MIN) list.push({ ...emptyAttendee('in_person', allMealIds), company: c.company, country: c.country });
       setAttendees(list);
     }
   }
@@ -271,10 +273,10 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       <Box title="1. Registration type">
         <div className="grid sm:grid-cols-3 gap-3">
           {([
-            { t: 'single',  label: 'Single attendee', sub: 'One person, in person',
-              price: price && `${formatCents(price.singleCents)}` },
-            { t: 'group',   label: 'Group', sub: `2–${maxGroup} people, one invoice`,
-              price: price && `${formatCents(price.groupCents)} each in person · ${formatCents(price.virtualCents)} each virtual` },
+            { t: 'single',  label: 'Individual', sub: `1 or ${SINGLE_MAX} people, in person`,
+              price: price && `${formatCents(price.singleCents)} each` },
+            { t: 'group',   label: 'Group', sub: `${GROUP_MIN}–${maxGroup} people, in person, one invoice`,
+              price: price && `${formatCents(price.groupCents)} each` },
             { t: 'virtual', label: 'Virtual attendee', sub: 'One person, online',
               price: price && `${formatCents(price.virtualCents)}` },
           ] as const).map(o => (
@@ -303,26 +305,19 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
         </Box>
       )}
 
-      <Box title={`${type === 'group' ? 3 : 2}. ${type === 'group' ? 'Attendees' : 'Attendee'}`}>
+      <Box title={`${type === 'group' ? 3 : 2}. ${attendees.length > 1 ? 'Attendees' : 'Attendee'}`}>
+        {type === 'single' && attendees.length > 1 && (
+          <p className="text-sm text-gray-600">Attendee 1 receives the invoice and the registration emails.</p>
+        )}
         <div className="space-y-6">
           {attendees.map((a, i) => (
-            <div key={i} className={type === 'group' ? 'border-t border-gray-200 pt-4 first:border-0 first:pt-0' : ''}>
-              {type === 'group' && (
+            <div key={i} className={attendees.length > 1 ? 'border-t border-gray-200 pt-4 first:border-0 first:pt-0' : ''}>
+              {attendees.length > 1 && (
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold text-gray-800">Attendee {i + 1}</h3>
-                  <div className="flex items-center gap-3">
-                    <select className="border border-gray-300 rounded px-2 py-1 text-sm" value={a.attendance}
-                      onChange={e => {
-                        const attendance = e.target.value as AttendeeInput['attendance'];
-                        setAttendee(i, { ...a, attendance, meals: attendance === 'virtual' ? [] : allMealIds });
-                      }}>
-                      <option value="in_person">In person</option>
-                      <option value="virtual">Virtual</option>
-                    </select>
-                    {attendees.length > 2 && (
-                      <button type="button" onClick={() => removeAttendee(i)} className="text-sm text-red-700 hover:underline">Remove</button>
-                    )}
-                  </div>
+                  {((type === 'group' && attendees.length > GROUP_MIN) || (type === 'single' && i > 0)) && (
+                    <button type="button" onClick={() => removeAttendee(i)} className="text-sm text-red-700 hover:underline">Remove</button>
+                  )}
                 </div>
               )}
 
@@ -369,6 +364,12 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
             </div>
           ))}
         </div>
+        {type === 'single' && attendees.length < SINGLE_MAX && (
+          <button type="button" onClick={addAttendee}
+            className="px-4 py-2 border border-gray-300 rounded text-sm font-medium hover:bg-gray-50">
+            + Add a second person
+          </button>
+        )}
         {type === 'group' && attendees.length < maxGroup && (
           <button type="button" onClick={addAttendee}
             className="px-4 py-2 border border-gray-300 rounded text-sm font-medium hover:bg-gray-50">

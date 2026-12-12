@@ -248,6 +248,8 @@ const schema = a.schema({
     dueDate:          a.date(),
     paidDate:         a.date(),
     paymentReference: a.string(),
+    payments:         a.string(),                // JSON [Payment] (shared/registration.ts)
+    remindersSent:    a.string(),                // JSON ["upcoming", "overdue-0", …]
     priceDetails:     a.string(),                // JSON: the price period used
     isTest:           a.boolean(),               // made while the event was a draft
     notes:            a.string(),
@@ -309,6 +311,14 @@ const schema = a.schema({
     .arguments({ input: a.json().required() })
     .returns(a.json())
     .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+    .handler(a.handler.function(conferenceRegister)),
+
+  // Admin actions on registrations (payments, cancel, replace, edit, PDFs,
+  // emails). See amplify/functions/conferenceRegister/admin.ts.
+  conferenceRegistrationAdmin: a.mutation()
+    .arguments({ action: a.string().required(), input: a.json() })
+    .returns(a.json())
+    .authorization((allow) => [allow.groups(["ADMINS"])])
     .handler(a.handler.function(conferenceRegister)),
 
   // ─────────────────────────────────────────────────────────────

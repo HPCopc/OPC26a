@@ -102,20 +102,20 @@ const services = {
   },
 };
 
-// Under the Sign in form only (not on Create Account, and gone once signed
-// in). Replacing the footer drops Amplify's own "Forgot your password?" link,
-// so it is rebuilt here.
-function SignInFooter() {
-  const { toForgotPassword } = useAuthenticator();
+// Notice under both the Sign In and Register forms: existing newsletter
+// subscribers have to register again. Its red * matches the one on the
+// Sign In tab (.auth-page in globals.css).
+function SubscriberNotice() {
   return (
-    <div className="flex flex-col items-center gap-2 px-8 pb-6">
-      <Button fontWeight="normal" onClick={toForgotPassword} size="small" variation="link">
-        {I18n.get('Forgot your password?')}
-      </Button>
-      <p className="text-center text-xs text-gray-500">
-        Registered for the conference but didn&apos;t get your sign-in email, or it expired?
-        Write to{' '}
-        <a href="mailto:registration@opportunitycrudes.com" className="underline">
+    <div className="space-y-3 text-center text-base text-gray-800">
+      <p className="font-bold">
+        <span className="text-red-600">*</span>
+        Following recent system upgrades, current subscribers to Global Oil Market Weekly
+        Insights must re-register to continue receiving their subscriptions.
+      </p>
+      <p>
+        If you have any questions, please email{' '}
+        <a href="mailto:registration@opportunitycrudes.com" className="underline break-words">
           registration@opportunitycrudes.com
         </a>.
       </p>
@@ -123,7 +123,29 @@ function SignInFooter() {
   );
 }
 
-const components = { SignIn: { Footer: SignInFooter } };
+// Replacing the footer drops Amplify's own "Forgot your password?" link, so
+// it is rebuilt here.
+function SignInFooter() {
+  const { toForgotPassword } = useAuthenticator();
+  return (
+    <div className="flex flex-col items-center gap-2 px-8 pb-6">
+      <Button fontWeight="normal" onClick={toForgotPassword} size="small" variation="link">
+        {I18n.get('Forgot your password?')}
+      </Button>
+      <SubscriberNotice />
+    </div>
+  );
+}
+
+function SignUpFooter() {
+  return (
+    <div className="px-8 pb-6">
+      <SubscriberNotice />
+    </div>
+  );
+}
+
+const components = { SignIn: { Footer: SignInFooter }, SignUp: { Footer: SignUpFooter } };
 
 export default function AuthPage({ initialState }: { initialState: 'signIn' | 'signUp' }) {
   const router = useRouter();
@@ -159,7 +181,7 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
   }, [router]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50 py-8">
+    <div className="auth-page flex items-center justify-center min-h-screen bg-gray-50 py-8">
       <Authenticator
         formFields={formFields}
         initialState={initialState}

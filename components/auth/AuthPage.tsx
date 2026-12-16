@@ -115,7 +115,7 @@ function SubscriberNotice() {
       </p>
       <p>
         If you have any questions, please email{' '}
-        <a href="mailto:registration@opportunitycrudes.com" className="underline break-words">
+        <a href="mailto:registration@opportunitycrudes.com" className="max-sm:text-sm underline [overflow-wrap:anywhere]">
           registration@opportunitycrudes.com
         </a>.
       </p>
@@ -128,7 +128,7 @@ function SubscriberNotice() {
 function SignInFooter() {
   const { toForgotPassword } = useAuthenticator();
   return (
-    <div className="flex flex-col items-center gap-2 px-8 pb-6">
+    <div className="flex flex-col items-center gap-2 px-2 sm:px-8 pb-6">
       <Button fontWeight="normal" onClick={toForgotPassword} size="small" variation="link">
         {I18n.get('Forgot your password?')}
       </Button>
@@ -139,7 +139,7 @@ function SignInFooter() {
 
 function SignUpFooter() {
   return (
-    <div className="px-8 pb-6">
+    <div className="px-2 sm:px-8 pb-6">
       <SubscriberNotice />
     </div>
   );
@@ -181,7 +181,7 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
   }, [router]);
 
   return (
-    <div className="auth-page flex items-center justify-center min-h-screen bg-gray-50 py-8">
+    <div className="auth-page flex items-start lg:items-center justify-center lg:min-h-screen bg-gray-50 py-8">
       <Authenticator
         formFields={formFields}
         initialState={initialState}

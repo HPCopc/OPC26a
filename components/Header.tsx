@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useRef } from 'react';
 import { Hub } from 'aws-amplify/utils';
 import { getCurrentUser, fetchUserAttributes, fetchAuthSession } from 'aws-amplify/auth';
@@ -36,10 +36,15 @@ const primaryNav: NavItem[] = [
 
 export default function Header() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [menuOpen, setMenuOpen]         = useState(false);   // phone/tablet menu
   const [userInfo, setUserInfo]         = useState<{ name?: string; email?: string; role?: string } | null>(null);
   const [isLoggedIn, setIsLoggedIn]     = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router      = useRouter();
+  const pathname    = usePathname();
+
+  // Close the phone menu whenever the page changes.
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
 
   useEffect(() => {
     const checkUser = async () => {
@@ -110,21 +115,23 @@ export default function Header() {
         </ul>
       </div>
 
-      {/* Main bar */}
-      <div className="flex flex-row justify-between">
-        <div className="flex flex-row items-center">
+      {/* Main bar. Below lg the links move into the menu button's panel. */}
+      <div className="flex flex-row justify-between items-center lg:items-stretch">
+        <div className="flex flex-row items-center min-w-0 pl-4 py-3 lg:p-0">
 
-          <Link href="/"><img src="/opcdrop.png" alt="OPC logo" /></Link>
+          <Link href="/" className="hidden min-[350px]:block max-sm:shrink-0 max-sm:mr-1.5">
+            <img src="/opcdrop.png" alt="OPC logo" className="max-sm:w-8" />
+          </Link>
 
           <div>
-            <h1 className="text-6xl md:text-5xl font-bold text-gray-900 mb-4">Opportunity Crudes</h1>
-            <p>in Changing Times: <em className="font-bold text-blue-700">AI Advantaged</em></p>
-            <p className="text-xs md:text-base italic text-gray-600 max-w-3xl mx-auto">
+            <h1 className="text-lg max-sm:leading-tight sm:text-3xl lg:text-5xl font-bold text-gray-900 mb-1 lg:mb-4">Opportunity Crudes</h1>
+            <p className="text-xs sm:text-sm lg:text-base">in Changing Times: <em className="font-bold text-blue-700">AI Advantaged</em></p>
+            <p className="hidden sm:block text-xs lg:text-base italic text-gray-600 max-w-3xl mx-auto">
               Knowledge to Meet Crude Trilemma: Supply, Affordability & Low Carbon Intensity
             </p>
           </div>
 
-          <ul className="flex flex-row items-center gap-4">
+          <ul className="hidden lg:flex flex-row items-center gap-4">
             {primaryNav.filter(item => !item.children).map(item => (
               <li key={item.label}>
                 <Link href={item.href || '#'}>{item.label}</Link>
@@ -135,7 +142,7 @@ export default function Header() {
         </div>
 
         {/* Auth area */}
-        <div className="flex items-center p-4">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0 p-2 sm:p-3 lg:p-4">
           {isLoggedIn ? (
             <div className="relative" ref={dropdownRef}>
               <button
@@ -191,15 +198,44 @@ export default function Header() {
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex items-center gap-3 text-sm whitespace-nowrap lg:whitespace-normal">
               <Link href="/login" className="text-blue-600 font-semibold hover:underline">Sign In</Link>
               <Link href="/register" className="px-3 py-1.5 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700 hover:no-underline">
                 Register
               </Link>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen(prev => !prev)}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            className="lg:hidden flex items-center justify-center w-11 h-11 rounded text-gray-900 hover:bg-gray-100"
+          >
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d={menuOpen ? 'M6 6l12 12M18 6L6 18' : 'M4 6h16M4 12h16M4 18h16'} />
+            </svg>
+          </button>
         </div>
       </div>
+
+      {/* Phone/tablet menu */}
+      {menuOpen && (
+        <nav id="mobile-menu" aria-label="Main" className="lg:hidden border-t border-gray-200 bg-white">
+          <ul className="list-none">
+            {primaryNav.filter(item => !item.children).map(item => (
+              <li key={item.label} className="border-b border-gray-100">
+                <Link href={item.href || '#'} onClick={() => setMenuOpen(false)}
+                  className="block px-4 py-3 hover:bg-gray-50 hover:no-underline">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
 
     </header>
   );

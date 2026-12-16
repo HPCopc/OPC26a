@@ -36,7 +36,7 @@ export default async function HomePage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="w-full max-w-6xl mx-auto px-4 py-8">
       <ScrollToBoxAnchor />
       {/* Phones: one column, rows in order (left box before right box). */}
       <div className="flex flex-col gap-6 md:hidden">

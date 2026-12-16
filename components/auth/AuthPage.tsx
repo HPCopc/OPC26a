@@ -163,7 +163,10 @@ export default function AuthPage({ initialState }: { initialState: 'signIn' | 's
         // do. Only same-site paths are allowed so ?from= can't redirect off-site.
         const from = new URLSearchParams(window.location.search).get('from');
         const safeFrom = from && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/\\');
-        router.replace((next === '/' || next === '/admin') && safeFrom ? from : next);
+        const to = (next === '/' || next === '/admin') && safeFrom ? from : next;
+        // A members-only PDF (/api/pdf/...) is a file, not a page the router can show.
+        if (to.startsWith('/api/')) window.location.replace(to);
+        else router.replace(to);
       } catch {
         router.replace('/');
       }

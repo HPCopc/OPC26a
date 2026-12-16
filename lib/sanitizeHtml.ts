@@ -11,6 +11,7 @@
 
 import sanitize from 'sanitize-html';
 import { isSiteImageUrl } from './siteImagePaths';
+import { isSitePdfUrl } from './sitePdfPaths';
 
 const OPTIONS: sanitize.IOptions = {
   allowedTags: [
@@ -30,13 +31,16 @@ const OPTIONS: sanitize.IOptions = {
   exclusiveFilter: (frame) =>
     frame.tag === 'img' && !isImageSrc(frame.attribs.src),
   transformTags: {
-    // Links to other sites open in a new tab (without a handle on this
+    // Uploaded PDFs and links to other sites open in a new tab (without a handle on this
     // window); links within the site stay in the same tab. Decided here
     // rather than in the editor, so older content follows the same rule.
     a: (tagName, attribs) => {
       const rest = { ...attribs };
       delete rest.target;
       delete rest.rel;
+      if (isSitePdfUrl(attribs.href)) {
+        return { tagName, attribs: { ...rest, target: '_blank', rel: 'noopener' } };
+      }
       return isExternalHref(attribs.href)
         ? { tagName, attribs: { ...rest, target: '_blank', rel: 'noopener noreferrer nofollow' } }
         : { tagName, attribs: rest };

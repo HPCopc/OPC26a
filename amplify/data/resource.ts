@@ -105,6 +105,7 @@ const schema = a.schema({
     seo:             a.string(),
     location:        a.string(),
     eventDate:       a.datetime(),
+    hasPdf:          a.boolean(),  // white paper / resource with a PDF (its address is the body's fileKey)
   })
   .secondaryIndexes((index) => [
     index("slug"),
@@ -356,6 +357,7 @@ const schema = a.schema({
     titleBlock:  a.string(),
     location:    a.string(),
     eventDate:   a.string(),
+    hasPdf:      a.boolean(),
   }),
 
   PublishedContentList: a.customType({

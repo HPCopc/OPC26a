@@ -17,6 +17,7 @@ export default async function ResourcesPage() {
     excerpt:   item.intro ?? undefined,
     imageUrl:  item.imageUrl ?? undefined,
     imagePosition: item.imagePosition ?? undefined,
+    hasPdf:   item.hasPdf,
     location:  item.location ?? undefined,
     eventDate: item.eventDate ?? undefined,
   }));
@@ -53,6 +54,7 @@ export default async function ResourcesPage() {
               excerpt:   item.intro ?? undefined,
               imageUrl:  item.imageUrl ?? undefined,
               imagePosition: item.imagePosition ?? undefined,
+              hasPdf:   item.hasPdf,
               location:  item.location ?? undefined,
               eventDate: item.eventDate ?? undefined,
             })),

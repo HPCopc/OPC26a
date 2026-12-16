@@ -6,6 +6,7 @@
 
 import Link from 'next/link';
 import { safeHref, isExternalHref, isImageSrc } from '@/lib/sanitizeHtml';
+import { isSitePdfUrl } from '@/lib/sitePdfPaths';
 import {
   type TitleBlock, type Row, type Align,
   isRowEmpty, isMainEmpty, isTitleBlockEmpty, textLines, usableLinks,
@@ -35,7 +36,7 @@ function BandRow({ row, label }: { row: Row; label: string }) {
           const cls = 'block px-3 py-2 text-sm font-medium text-gray-700 hover:text-blue-700 hover:no-underline';
           return (
             <li key={i}>
-              {isExternalHref(href)
+              {isExternalHref(href) || isSitePdfUrl(href)
                 ? <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>{l.label}</a>
                 : <Link href={href} className={cls}>{l.label}</Link>}
             </li>

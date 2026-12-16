@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { HomeBoxButton, HomeBoxData } from '@/lib/getHomeBoxes';
 import { contentPath } from '@/lib/contentPath';
 import { sanitizeHtml, safeHref, isExternalHref } from '@/lib/sanitizeHtml';
+import { isSitePdfUrl } from '@/lib/sitePdfPaths';
 
 function SmartLink({ href, newTab, className, children }: {
   href: string;
@@ -11,7 +12,8 @@ function SmartLink({ href, newTab, className, children }: {
   className?: string;
   children: React.ReactNode;
 }) {
-  const openNew = newTab ?? isExternalHref(href);
+  // An uploaded PDF is a file, not a page: never a <Link>.
+  const openNew = isSitePdfUrl(href) || (newTab ?? isExternalHref(href));
   if (href.startsWith('/') && !openNew) {
     return <Link href={href} className={className}>{children}</Link>;
   }

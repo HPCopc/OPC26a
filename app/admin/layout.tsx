@@ -11,6 +11,7 @@ const navItems = [
   { href: '/admin/pages',   label: 'Page Manager',    icon: '📄' },
   { href: '/admin/contents', label: 'Content Manager', icon: '📝' },
   { href: '/admin/images',   label: 'Images',          icon: '🖼️' },
+  { href: '/admin/pdfs',     label: 'PDF Files',       icon: '📕' },
   { href: '/admin/events',   label: 'Conference Events', icon: '🎟️' },
   { href: '/admin/registrations', label: 'Registrations', icon: '🧾' },
   { href: '/admin/users',    label: 'User Management', icon: '👥' },

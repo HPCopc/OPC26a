@@ -6,6 +6,8 @@ import type { Schema } from '@/amplify/data/resource';
 import { TOPICS, getSubcat1, getSubcat2, topicSubcat1Key, topicSubcat2Key, type TaxonomyItem } from '@/lib/taxonomy';
 import { useMessage } from '@/lib/utils';
 import { isImageSrc } from '@/lib/sanitizeHtml';
+import PdfField from '@/components/admin/PdfField';
+import { isSitePdfUrl } from '@/lib/sitePdfPaths';
 import ImageUploadField from '@/components/admin/ImageUploadField';
 import { toImagePosition } from '@/lib/imagePosition';
 import { TITLE_LAYOUTS, toTitleLayout } from '@/lib/titleLayout';
@@ -40,6 +42,9 @@ function toLocalDateTimeInput(iso: string): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+// Topics whose pages can have a PDF with a Download button.
+const PDF_TOPICS = ['whitepapers', 'resources'];
 
 const PROTECTED_CONTENT_TYPES: Record<string, 'NEWS' | 'TOP10' | 'VIDEOS' | 'WHITEPAPERS'> = {
   news:        'NEWS',
@@ -99,6 +104,17 @@ function normalizeSeo(value: unknown): string {
     return JSON.stringify(parsed, null, 2);
   }
   return '{"metaTitle": "", "metaDescription": "", "ogTitle": "", "ogDescription": ""}';
+}
+
+const formHasPdf = (form: typeof emptyForm) => PDF_TOPICS.includes(form.topic) && isSitePdfUrl(form.fileKey);
+
+/** Ask before publishing a white paper or resource with no text and no PDF. */
+function confirmNotEmpty(form: typeof emptyForm): boolean {
+  if (!form.isPublished || !PDF_TOPICS.includes(form.topic) || formHasPdf(form)) return true;
+  const hasBody = /<img/i.test(form.body) || form.body.replace(/<[^>]*>|&nbsp;/g, '').trim() !== '';
+  return hasBody || window.confirm(
+    'This has no full content and no PDF, so people who open it will only see the intro. Publish it anyway?'
+  );
 }
 
 // ─── Small components ─────────────────────────────────────────────────────────
@@ -393,17 +409,14 @@ function ContentForm({ form, setForm, onSave, onCancel, loading, isEdit }: {
       )}
 
       {/* ── Whitepaper / Resource fields ── */}
-      {(form.topic === 'whitepapers' || form.topic === 'resources') && (
+      {PDF_TOPICS.includes(form.topic) && (
         <section className="border rounded-xl p-5 bg-white shadow-sm space-y-4">
-          <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">File</h2>
-          <Field label="File Key (S3)" hint='e.g. "whitepapers/report-2026.pdf"'>
-            <input
-              className="w-full border rounded px-3 py-2 text-sm font-mono"
-              placeholder="whitepapers/filename.pdf"
-              value={form.fileKey}
-              onChange={e => setForm({ ...form, fileKey: e.target.value })}
-            />
-          </Field>
+          <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">PDF (optional)</h2>
+          <PdfField
+            value={form.fileKey}
+            onChange={fileKey => setForm({ ...form, fileKey })}
+            isPublicTopic={isPublicTopic}
+          />
         </section>
       )}
 
@@ -521,6 +534,7 @@ export default function AdminContentPage() {
     }
     const seo = parseSeo(form.seo);
     if (seo.error) { showMessage('❌ Invalid JSON in SEO'); return; }
+    if (!confirmNotEmpty(form)) return;
 
     startTransition(async () => {
       try {
@@ -557,6 +571,7 @@ export default function AdminContentPage() {
           seo:         seo.value,
           location:    form.location || undefined,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : undefined,
+          hasPdf:      formHasPdf(form),
         });
 
         if (metaResult.errors?.length) {
@@ -626,6 +641,7 @@ export default function AdminContentPage() {
     }
     const seo = parseSeo(form.seo);
     if (seo.error) { showMessage('❌ Invalid JSON in SEO'); return; }
+    if (!confirmNotEmpty(form)) return;
 
     const isPublic = PUBLIC_TOPICS.includes(form.topic);
 
@@ -659,6 +675,7 @@ export default function AdminContentPage() {
           seo:         seo.value ?? null,
           location:    form.location || null,
           eventDate:   form.eventDate ? new Date(form.eventDate).toISOString() : null,
+          hasPdf:      formHasPdf(form),
         });
 
         if (metaResult.errors?.length) {

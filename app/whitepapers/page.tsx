@@ -17,6 +17,7 @@ export default async function WhitepapersPage() {
     excerpt:  item.intro ?? undefined,
     imageUrl: item.imageUrl ?? undefined,
     imagePosition: item.imagePosition ?? undefined,
+    hasPdf:   item.hasPdf,
   }));
 
   return (
@@ -52,6 +53,7 @@ export default async function WhitepapersPage() {
               excerpt:  item.intro ?? undefined,
               imageUrl: item.imageUrl ?? undefined,
               imagePosition: item.imagePosition ?? undefined,
+              hasPdf:   item.hasPdf,
             })),
             nextToken: nextNext,
           };

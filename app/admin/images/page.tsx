@@ -5,72 +5,13 @@
 // delete never leaves a broken picture on the site.
 
 import { useEffect, useMemo, useState } from 'react';
-import { generateClient } from 'aws-amplify/data';
 import { list, remove } from 'aws-amplify/storage';
-import type { Schema } from '@/amplify/data/resource';
+import { findUsage, loadTextSources, type TextSource } from '@/lib/adminTextSources';
+import { formatFileSize } from '@/lib/sitePdfs';
 import { useMessage } from '@/lib/utils';
 import { SITE_IMAGE_PREFIX, siteImageUrl } from '@/lib/siteImagePaths';
 
-const client = generateClient<Schema>({ authMode: 'userPool' });
-
 type StoredImage = { path: string; size?: number; lastModified?: Date };
-type Usage = { kind: string; title: string; href: string };
-/** One piece of site text that may mention an image. */
-type TextSource = Usage & { text: string };
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function listAll<T>(fetchPage: (nextToken?: string | null) => Promise<any>): Promise<T[]> {
-  const all: T[] = [];
-  let nextToken: string | null | undefined;
-  do {
-    const { data, errors, nextToken: next } = await fetchPage(nextToken);
-    if (errors?.length) throw new Error(errors[0].message);
-    all.push(...data);
-    nextToken = next;
-  } while (nextToken);
-  return all;
-}
-
-/** Everything on the site that can hold an image, as plain text to search. */
-async function loadTextSources(): Promise<TextSource[]> {
-  const [metas, publicBodies, protectedBodies, pages, boxes] = await Promise.all([
-    listAll<Schema['ContentMeta']['type']>(t => client.models.ContentMeta.list({ limit: 1000, nextToken: t })),
-    listAll<Schema['PublicContentBody']['type']>(t => client.models.PublicContentBody.list({ limit: 1000, nextToken: t })),
-    listAll<Schema['ProtectedContentBody']['type']>(t => client.models.ProtectedContentBody.list({ limit: 1000, nextToken: t })),
-    listAll<Schema['Page']['type']>(t => client.models.Page.list({ limit: 1000, nextToken: t })),
-    listAll<Schema['HomeBox']['type']>(t => client.models.HomeBox.list({ limit: 1000, nextToken: t })),
-  ]);
-
-  const titleByMeta = new Map(metas.map(m => [m.id, m.title]));
-  const sources: TextSource[] = [];
-
-  for (const m of metas) {
-    sources.push({
-      kind: `Content (${m.topic})`, title: m.title, href: '/admin/contents',
-      text: `${m.imageUrl ?? ''} ${m.intro ?? ''}`,
-    });
-  }
-  for (const b of [...publicBodies, ...protectedBodies]) {
-    sources.push({
-      kind: 'Content body', title: titleByMeta.get(b.metaId) ?? '(deleted article)', href: '/admin/contents',
-      text: b.body ?? '',
-    });
-  }
-  for (const p of pages) {
-    sources.push({ kind: 'Page', title: `${p.title} (/${p.slug})`, href: '/admin/pages', text: p.intro ?? '' });
-  }
-  for (const h of boxes) {
-    sources.push({ kind: 'Home page box', title: h.title, href: '/admin/home', text: h.description ?? '' });
-  }
-  return sources.filter(s => s.text.includes(SITE_IMAGE_PREFIX));
-}
-
-function formatSize(bytes?: number) {
-  if (bytes == null) return '';
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 /**
  * The name the file had when uploaded:
  * "<32-hex fingerprint>-chart.png" or "1733300000000-ab12cd-chart.png" → "chart.png"
@@ -112,11 +53,9 @@ export default function AdminImagesPage() {
   useEffect(() => { load(); }, []);
 
   const usage = useMemo(() => {
-    const map = new Map<string, Usage[]>();
+    const map = new Map<string, ReturnType<typeof findUsage>>();
     for (const img of images) {
-      map.set(img.path, sources
-        .filter(s => s.text.includes(img.path))
-        .map(({ kind, title, href }) => ({ kind, title, href })));
+      map.set(img.path, findUsage(sources, img.path));
     }
     return map;
   }, [images, sources]);
@@ -209,7 +148,7 @@ export default function AdminImagesPage() {
               <div className="p-4 flex-1 flex flex-col gap-2 text-sm">
                 <p className="font-medium text-slate-800 break-all">{displayName(img.path)}</p>
                 <p className="text-xs text-slate-400">
-                  {formatSize(img.size)}
+                  {formatFileSize(img.size)}
                   {img.lastModified && ` · uploaded ${img.lastModified.toLocaleDateString()}`}
                 </p>
 

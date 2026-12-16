@@ -3,11 +3,12 @@
 // Requires login — page handles the auth gate before rendering this.
 // News/whitepapers show body text.
 // Videos show S3 video player if s3Key is present.
-// Whitepapers show download button if fileKey is present.
+// Whitepapers show a download button if they have a PDF.
 
 import type { ContentItem } from '@/lib/getContent';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 import ArticleHeader from './ArticleHeader';
+import DownloadButton from './DownloadButton';
 import TitleBand from '@/components/TitleBand';
 import { parseTitleBlock } from '@/lib/titleBlock';
 
@@ -69,21 +70,7 @@ export default function ProtectedContentDetail({ item, before, after }: Props) {
       )}
 
       {/* Whitepaper download button */}
-      {isWhitepaper && item.fileKey != null && (
-        <div className="mb-8">
-          <a href={`/api/resource-download?key=${encodeURIComponent(item.fileKey as string)}`} className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#00a86b] text-white text-sm font-semibold rounded-lg hover:bg-[#008f5a] transition-colors">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-              />
-            </svg>
-            Download Whitepaper
-          </a>
-        </div>
-      )}
+      {isWhitepaper && <DownloadButton href={item.fileKey} label="Download Whitepaper" />}
 
       {/* Intro — always visible to logged-in users */}
       {item.intro && (

@@ -44,6 +44,7 @@ export type ContentItem = {
   fileKey:     string | null;
   location:    string | null;
   eventDate:   string | null;
+  hasPdf:      boolean;
 };
 
 export type ContentListResult = {
@@ -75,6 +76,7 @@ function mapMeta(raw: any, bodyData?: { body?: string | null; s3Key?: string | n
     fileKey:     bodyData?.fileKey ?? null,
     location:    raw.location   ?? null,
     eventDate:   raw.eventDate  ?? null,
+    hasPdf:      raw.hasPdf     ?? false,
   };
 }
 

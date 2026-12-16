@@ -33,6 +33,7 @@ export interface ContentCardItem {
   // event-specific
   eventDate?:    string | null; // schema: eventDate (ISO datetime)
   location?:     string | null; // schema: location
+  hasPdf?:       boolean;       // white papers and resources with a PDF
   // video — no durationSeconds in schema; omit
 }
 
@@ -255,8 +256,8 @@ export default function ContentCard({ item, compact = false, className = "" }: C
          </div>
         )}
 
-        {/* Whitepaper download hint */}
-        {item.topic === "whitepapers" && (
+        {/* Download hint, only when there is a PDF */}
+        {item.hasPdf && (
           <span className="mt-auto pt-2 text-[12px] text-slate-400 flex items-center gap-1">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}

@@ -7,6 +7,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Image from '@tiptap/extension-image';
 import { useEffect, useRef, useState } from 'react';
 import { uploadSiteImage } from '@/lib/siteImages';
+import PdfPicker from '@/components/admin/PdfPicker';
+import type { SitePdf } from '@/lib/sitePdfs';
 
 interface RichEditorProps {
   value: string;           // HTML string
@@ -55,6 +57,23 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = '';
     }
+  }
+
+  const [pickingPdf, setPickingPdf] = useState(false);
+
+  /** Link the selected text to the PDF, or insert a link named after it. */
+  function insertPdf(pdf: SitePdf) {
+    setPickingPdf(false);
+    if (!editor) return;
+    if (!editor.state.selection.empty) {
+      editor.chain().focus().setLink({ href: pdf.url }).run();
+      return;
+    }
+    const name = pdf.name.replace(/\.pdf$/i, '').replace(/-/g, ' ');
+    editor.chain().focus().insertContent([
+      { type: 'text', text: `📄 ${name} (PDF)`, marks: [{ type: 'link', attrs: { href: pdf.url } }] },
+      { type: 'text', text: ' ' },
+    ]).run();
   }
 
   if (!editor) return null;
@@ -139,6 +158,9 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
           className="hidden"
           onChange={e => { const f = e.target.files?.[0]; if (f) insertImage(f); }}
         />
+        <ToolbarButton onClick={() => setPickingPdf(true)} active={false} title="Add a link to a PDF">
+          📄 PDF
+        </ToolbarButton>
 
         <div className="w-px bg-gray-300 mx-1" />
 
@@ -151,6 +173,8 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
           ↪
         </ToolbarButton>
       </div>
+
+      {pickingPdf && <PdfPicker onPick={insertPdf} onClose={() => setPickingPdf(false)} />}
 
       {/* Editor Area */}
       <EditorContent

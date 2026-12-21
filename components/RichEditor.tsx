@@ -179,7 +179,7 @@ export default function RichEditor({ value, onChange }: RichEditorProps) {
       {/* Editor Area */}
       <EditorContent
         editor={editor}
-        className="prose prose-sm max-w-none p-4 min-h-[200px] focus-within:outline-none"
+        className="prose prose-sm max-w-none p-4 min-h-[200px] focus-within:outline-none [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_a]:text-blue-700 [&_a]:underline"
       />
     </div>
   );

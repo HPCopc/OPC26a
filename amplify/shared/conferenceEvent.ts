@@ -25,6 +25,13 @@ export type Meal = {
   label: string;   // "Breakfast"
 };
 
+/** A sponsorship offered on the sponsorship form, e.g. Gold, $6,500. */
+export type SponsorLevel = {
+  id:    string;   // stable key, e.g. "gold"
+  name:  string;   // "Gold Sponsorship"
+  cents: number;
+};
+
 export type EventSettings = {
   registrationPrefix: string;   // "OPC27" → OPC27-0001
   maxGroupSize:       number;   // 10
@@ -39,6 +46,7 @@ export type EventSettings = {
   invoicePhone:       string;
   invoiceTaxId:       string;
   proceedingsAccessMonths: number;   // 3
+  sponsorLevels:      SponsorLevel[];   // empty = no sponsorship form
 };
 
 export const EVENT_STATUSES = ['draft', 'open', 'closed'] as const;
@@ -52,6 +60,13 @@ export const defaultMeals = (day1: string, day2: string): Meal[] => [
   { id: `${day1}-dinner`,    day: day1, label: 'Dinner' },
   { id: `${day2}-breakfast`, day: day2, label: 'Breakfast' },
   { id: `${day2}-lunch`,     day: day2, label: 'Lunch' },
+];
+
+export const defaultSponsorLevels = (): SponsorLevel[] => [
+  { id: 'gold',      name: 'Gold Sponsorship',      cents: 650000 },
+  { id: 'silver',    name: 'Silver Sponsorship',    cents: 450000 },
+  { id: 'bronze',    name: 'Bronze Sponsorship',    cents: 300000 },
+  { id: 'exhibitor', name: 'Exhibitor Sponsorship', cents: 150000 },
 ];
 
 export const defaultSettings = (prefix: string): EventSettings => ({
@@ -68,6 +83,7 @@ export const defaultSettings = (prefix: string): EventSettings => ({
   invoicePhone:       '',
   invoiceTaxId:       '',
   proceedingsAccessMonths: 3,
+  sponsorLevels:      defaultSponsorLevels(),
 });
 
 // ── Parsing (stored as JSON strings) ─────────────────────────────────────────
@@ -108,6 +124,15 @@ export function parseMeals(raw: unknown): Meal[] {
     .filter(m => m.id && m.label);
 }
 
+/** Events saved before sponsorships existed get the default levels. */
+function parseSponsorLevels(v: unknown): SponsorLevel[] {
+  if (!Array.isArray(v)) return defaultSponsorLevels();
+  return v
+    .filter((l): l is Record<string, unknown> => !!l && typeof l === 'object')
+    .map(l => ({ id: str(l.id), name: str(l.name), cents: cents(l.cents) }))
+    .filter(l => l.id && l.name);
+}
+
 export function parseSettings(raw: unknown, prefix = ''): EventSettings {
   const v = parseJson(raw);
   const d = defaultSettings(prefix);
@@ -131,6 +156,7 @@ export function parseSettings(raw: unknown, prefix = ''): EventSettings {
     invoicePhone:       str(s.invoicePhone),
     invoiceTaxId:       str(s.invoiceTaxId),
     proceedingsAccessMonths: num(s.proceedingsAccessMonths, d.proceedingsAccessMonths),
+    sponsorLevels:      parseSponsorLevels(s.sponsorLevels),
   };
 }
 

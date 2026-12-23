@@ -10,14 +10,16 @@ import { STARTER_TEXT } from '@/lib/conference';
 import { parseTitleBlock } from '@/lib/titleBlock';
 import TitleBand from '@/components/TitleBand';
 import RegistrationForm from '@/components/conference/RegistrationForm';
+import SponsorshipForm from '@/components/conference/SponsorshipForm';
 
 type Props = {
   params: Promise<{ section: string }>;
   searchParams: Promise<{ event?: string }>;
 };
 
-/** The menu page that also shows the registration form below its text. */
+/** The menu pages that also show a form below their text. */
 const REGISTRATION = 'registration';
+const SPONSORSHIPS = 'sponsorships';
 
 async function load(section: string) {
   const [page, menu] = await Promise.all([getPage(`conference-${section}`), getConferenceMenu()]);
@@ -53,12 +55,14 @@ export default async function ConferenceSectionPage({ params, searchParams }: Pr
 
   const { page, label } = found;
   const isRegistration = section === REGISTRATION;
+  const isSponsorships = section === SPONSORSHIPS;
+  const hasForm = isRegistration || isSponsorships;
   let html = hasContent(page?.content)
     ? page!.content!
     : page?.intro ?? STARTER_TEXT[section] ?? '';
-  // The "details available soon" placeholder makes no sense above the form.
-  if (isRegistration && html.trim() === STARTER_TEXT[REGISTRATION]) html = '';
-  const eventId = isRegistration
+  // The "details available soon" placeholder makes no sense above a form.
+  if (hasForm && html.trim() === STARTER_TEXT[section]) html = '';
+  const eventId = hasForm
     ? (await searchParams).event?.replace(/[^a-z0-9]/g, '') || undefined
     : undefined;
   const titleBlock = parseTitleBlock(page?.titleBlock);
@@ -75,9 +79,9 @@ export default async function ConferenceSectionPage({ params, searchParams }: Pr
             className="text-gray-700 leading-relaxed space-y-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:text-lg [&_h3]:font-semibold [&_a]:text-blue-700 [&_a]:underline"
             dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }}
           />
-          {isRegistration && (
+          {hasForm && (
             <div className={`max-w-3xl ${hasContent(html) ? 'mt-8' : ''}`}>
-              <RegistrationForm eventId={eventId} />
+              {isRegistration ? <RegistrationForm eventId={eventId} /> : <SponsorshipForm eventId={eventId} />}
             </div>
           )}
         </article>

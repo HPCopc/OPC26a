@@ -7,7 +7,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { formatCents, parseSettings } from '../../shared/conferenceEvent';
 import { paymentSummary, type Payment } from '../../shared/registration';
-import { localToday, parseList, type AttendeeItem, type EventItem, type RegistrationItem } from './db';
+import { addressLines, isSponsor, localToday, parseList, type AttendeeItem, type EventItem, type RegistrationItem } from './db';
 
 export type DocKind = 'invoice' | 'receipt';
 
@@ -134,7 +134,7 @@ export async function buildPdf(
   const meta: [string, string][] = [
     [kind === 'invoice' ? 'Invoice no.' : 'Receipt for', reg.number],
     ['Date', longDate(localToday())],
-    ['Registered', longDate(reg.priceDate ?? '')],
+    [isSponsor(reg) ? 'Signed up' : 'Registered', longDate(reg.priceDate ?? '')],
   ];
   if (kind === 'invoice' && sum.balanceCents > 0) meta.push(['Payment due', longDate(reg.dueDate ?? '')]);
   if (reg.status === 'cancelled') meta.push(['Status', 'CANCELLED']);
@@ -154,8 +154,8 @@ export async function buildPdf(
   w.text('BILL TO', L, 8, { bold: true, color: grey }); w.y -= 13;
   for (const line of [
     personName({ firstName: reg.contactFirstName, lastName: reg.contactLastName }),
-    reg.contactJobTitle ?? '', reg.contactCompany ?? '', reg.contactEmail ?? '', reg.contactCountry ?? '',
-  ].filter(Boolean)) { w.text(line, L, 10); w.y -= 13; }
+    reg.contactJobTitle ?? '', reg.contactCompany ?? '', ...addressLines(reg), reg.contactEmail ?? '',
+  ].filter(Boolean)) w.para(line, L, 310, 10);
   const billBottom = w.y;
   w.y = blockTop;
   const mid = 330;
@@ -180,10 +180,17 @@ export async function buildPdf(
     w.y -= 14;
     linesSum += a.priceCents ?? 0;
   }
+  if (isSponsor(reg) && reg.status !== 'cancelled') {
+    linesSum = reg.sponsorPriceCents ?? total;
+    w.ensure(16);
+    w.text(reg.sponsorLevel || 'Sponsorship', L, 10);
+    w.text(money(linesSum), R, 10, { right: true });
+    w.y -= 14;
+  }
   if (total !== linesSum) {
     w.ensure(16);
     const label = reg.status === 'cancelled'
-      ? (total > 0 ? 'Cancellation fee' : 'Cancelled registration')
+      ? (total > 0 ? 'Cancellation fee' : `Cancelled ${isSponsor(reg) ? 'sponsorship' : 'registration'}`)
       : 'Adjustment';
     w.text(label, L, 10);
     w.text(money(total - linesSum), R, 10, { right: true });

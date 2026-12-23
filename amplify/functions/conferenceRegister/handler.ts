@@ -2,7 +2,8 @@
  * conferenceRegister
  * Handles the public registration form:
  *   conferenceRegistrationInfo   → the open event, its meals and today's price
- *   submitConferenceRegistration → checks, prices and saves a registration
+ *   submitConferenceRegistration → checks, prices and saves a registration,
+ *                                  or a sponsorship (input type "sponsor")
  *
  * Prices are always worked out here from the event's price table (never
  * taken from the browser). After saving, each person (contact + attendees)
@@ -21,8 +22,9 @@ import {
   type EventSettings,
 } from '../../shared/conferenceEvent';
 import {
-  registrationProblems, registrationNumber, ENABLED_PAYMENT_METHODS,
+  registrationProblems, registrationNumber, sponsorProblems, sponsorNumber, ENABLED_PAYMENT_METHODS,
   type RegistrationInput, type RegistrationInfo, type RegistrationResult, type PersonInput,
+  type AddressInput, type ContactInput, type SponsorInput,
 } from '../../shared/registration';
 import { T, db, localToday, isAdmin, type Av, type Identity, type EventItem } from './db';
 import { blockedDomain, activeAttendeeCount, existingRegistration, ensureAccount } from './people';
@@ -67,8 +69,8 @@ async function pickEvent(eventId: string | undefined, admin: boolean): Promise<E
   return null;
 }
 
-function paymentDueText(s: EventSettings): string {
-  const days = s.paymentDueDays > 0 ? `within ${s.paymentDueDays} days of registering` : 'on registering';
+function paymentDueText(s: EventSettings, what = 'registering'): string {
+  const days = s.paymentDueDays > 0 ? `within ${s.paymentDueDays} days of ${what}` : `on ${what}`;
   return s.paymentDueBy ? `${days}, and no later than ${s.paymentDueBy}` : days;
 }
 
@@ -99,6 +101,8 @@ async function info(eventId: string | undefined, identity: Identity): Promise<Re
       : null,
     paymentMethods: ENABLED_PAYMENT_METHODS,
     paymentDueText: paymentDueText(settings),
+    sponsorLevels:  settings.sponsorLevels,
+    sponsorDueText: paymentDueText(settings, 'sign-up'),
   };
 }
 
@@ -106,21 +110,36 @@ async function info(eventId: string | undefined, identity: Identity): Promise<Re
 
 const clean = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
-function normalize(raw: unknown): RegistrationInput {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const person = (v: unknown): PersonInput => {
-    const p = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-    return {
-      firstName: clean(p.firstName), lastName: clean(p.lastName),
-      email: clean(p.email).toLowerCase(), company: clean(p.company),
-      jobTitle: clean(p.jobTitle), country: clean(p.country), phone: clean(p.phone),
-    };
+const obj = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+
+function person(v: unknown): PersonInput {
+  const p = obj(v);
+  return {
+    firstName: clean(p.firstName), lastName: clean(p.lastName),
+    email: clean(p.email).toLowerCase(), company: clean(p.company),
+    jobTitle: clean(p.jobTitle), country: clean(p.country), phone: clean(p.phone),
   };
+}
+function contactOf(v: unknown): ContactInput {
+  const p = obj(v);
+  return { ...person(v), address: clean(p.address), city: clean(p.city), state: clean(p.state), zip: clean(p.zip) };
+}
+
+/** The contact's columns on a Registration row. */
+const contactFields = (c: ContactInput) => ({
+  contactFirstName: c.firstName, contactLastName: c.lastName, contactEmail: c.email,
+  contactCompany: c.company, contactJobTitle: c.jobTitle, contactPhone: c.phone,
+  contactAddress: c.address, contactCity: c.city, contactState: c.state, contactZip: c.zip,
+  contactCountry: c.country,
+});
+
+function normalize(raw: unknown): RegistrationInput {
+  const r = obj(raw);
   const attendees = Array.isArray(r.attendees) ? r.attendees.slice(0, 50) : [];
   return {
     eventId: clean(r.eventId),
     type: (['single', 'group', 'virtual'].includes(r.type as string) ? r.type : '') as RegistrationInput['type'],
-    contact: person(r.contact),
+    contact: contactOf(r.contact),
     attendees: attendees.map(a => {
       const x = (a && typeof a === 'object' ? a : {}) as Record<string, unknown>;
       return {
@@ -142,7 +161,9 @@ const fail = (error: string): RegistrationResult => ({ ok: false, error });
 async function submit(rawInput: unknown, identity: Identity): Promise<RegistrationResult> {
   let input: RegistrationInput;
   try {
-    input = normalize(typeof rawInput === 'string' ? JSON.parse(rawInput) : rawInput);
+    const raw = typeof rawInput === 'string' ? JSON.parse(rawInput) : rawInput;
+    if (obj(raw).type === 'sponsor') return await submitSponsor(obj(raw), identity);
+    input = normalize(raw);
   } catch {
     return fail('The registration could not be read. Please try again.');
   }
@@ -157,10 +178,11 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
   const period = periodFor(parsePrices(event.prices), today);
   if (!period) return fail('Registration prices are not available today. Please contact us.');
 
-  // Single and virtual: the contact is the attendee.
+  // Single and virtual: the contact is the attendee (the address comes with the contact).
   if (input.type !== 'group' && input.attendees[0]) {
     const a = input.attendees[0];
     input.contact = {
+      ...input.contact,
       firstName: a.firstName, lastName: a.lastName, email: a.email, company: a.company,
       jobTitle: a.jobTitle, country: a.country, phone: a.phone,
     };
@@ -210,8 +232,7 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
   const registration = {
     id: registrationId, __typename: 'Registration',
     eventId: event.eventId, number, type: input.type, status: 'active',
-    contactFirstName: c.firstName, contactLastName: c.lastName, contactEmail: c.email,
-    contactCompany: c.company, contactJobTitle: c.jobTitle, contactCountry: c.country, contactPhone: c.phone,
+    ...contactFields(c),
     submittedByUserId: identity?.sub ?? undefined,
     paymentMethod: input.paymentMethod, paymentStatus: 'pending', currency: 'USD',
     totalCents, amountPaidCents: 0, refundedCents: 0,
@@ -241,9 +262,9 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
   console.log(`REGISTERED number=${number} event=${event.eventId} attendees=${attendeeItems.length} total=${totalCents}${preview ? ' (test)' : ''}`);
 
   // Accounts: best effort, after the registration is safely saved.
-  const people = new Map<string, PersonInput>();
-  people.set(c.email, c);
+  const people = new Map<string, PersonInput & Partial<AddressInput>>();
   for (const a of attendees) people.set(a.email, a);
+  people.set(c.email, c);   // the contact also has the address
   for (const [email, person] of people) {
     try {
       const sub = await ensureAccount(person, event.eventId);
@@ -269,6 +290,68 @@ async function submit(rawInput: unknown, identity: Identity): Promise<Registrati
   return {
     ok: true, number, totalCents, dueDate: due, paymentMethod: input.paymentMethod,
     attendeeCount: attendeeItems.length, preview,
+    checkPayableTo: settings.checkPayableTo,
+    checkMailingAddress: settings.checkMailingAddress,
+    wireInstructions: settings.wireInstructions,
+  };
+}
+
+// ── Sponsorship ──────────────────────────────────────────────────────────────
+
+/**
+ * Saves a sponsorship as a Registration row of type "sponsor" with no
+ * attendees and its own numbers (OPC27-S001). No site account is made. The
+ * contact gets a confirmation; the office sends the invoice by hand.
+ */
+async function submitSponsor(r: Record<string, unknown>, identity: Identity): Promise<RegistrationResult> {
+  const input: SponsorInput = {
+    eventId: clean(r.eventId), type: 'sponsor', levelId: clean(r.levelId),
+    contact: contactOf(r.contact),
+    paymentMethod: (r.paymentMethod as SponsorInput['paymentMethod']) ?? 'check',
+  };
+  const event = await pickEvent(input.eventId, isAdmin(identity));
+  if (!event || event.status === 'closed') return fail('Sponsorship sign-up for this conference is not open.');
+  const preview = event.status === 'draft';
+  const settings = parseSettings(event.settings, '');
+
+  const problems = sponsorProblems(input, settings.sponsorLevels);
+  if (problems.length) return fail(problems.join(' '));
+  const c = input.contact;
+  const blocked = await blockedDomain(c.email);
+  if (blocked) return fail(`Please use a company email address. Personal addresses (${blocked}) can't be used: ${c.email}.`);
+
+  const level = settings.sponsorLevels.find(l => l.id === input.levelId)!;
+  const today = localToday();
+  const due = dueDate(settings, today);
+  const counter = await db.update(T.event, { eventId: event.eventId }, 'ADD sponsorCounter :one', { ':one': 1 }, true);
+  const number = sponsorNumber(settings.registrationPrefix || 'REG', Number(counter?.sponsorCounter ?? 1));
+
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  await db.transactPut([{ TableName: T.reg, Item: {
+    id, __typename: 'Registration',
+    eventId: event.eventId, number, type: 'sponsor', status: 'active',
+    sponsorLevel: level.name, sponsorPriceCents: level.cents,
+    ...contactFields(c),
+    submittedByUserId: identity?.sub ?? undefined,
+    paymentMethod: input.paymentMethod, paymentStatus: 'pending', currency: 'USD',
+    totalCents: level.cents, amountPaidCents: 0, refundedCents: 0,
+    priceDate: today, dueDate: due,
+    isTest: preview,
+    history: JSON.stringify([{ at: now, by: identity?.sub ? `user:${identity.sub}` : 'sponsor', action: `Signed up: ${level.name}` }]),
+    createdAt: now, updatedAt: now,
+  } }]);
+  console.log(`SPONSOR number=${number} event=${event.eventId} level=${level.id} total=${level.cents}${preview ? ' (test)' : ''}`);
+
+  try {
+    await sendRegisteredEmails(id);
+  } catch (err) {
+    console.error(`REGISTERED_EMAIL_FAILED number=${number}`, err);
+  }
+
+  return {
+    ok: true, number, totalCents: level.cents, dueDate: due, paymentMethod: input.paymentMethod,
+    attendeeCount: 0, sponsorLevel: level.name, preview,
     checkPayableTo: settings.checkPayableTo,
     checkMailingAddress: settings.checkMailingAddress,
     wireInstructions: settings.wireInstructions,

@@ -5,7 +5,7 @@
  * runs them again on the server, which is the one that counts.
  */
 
-import type { RegistrationType } from './conferenceEvent';
+import type { RegistrationType, SponsorLevel } from './conferenceEvent';
 
 export type Attendance = 'in_person' | 'virtual';
 export type PaymentMethod = 'check' | 'wire' | 'card';
@@ -31,6 +31,15 @@ export type PersonInput = {
   phone:     string;
 };
 
+/** The contact's company address, asked once per registration (for the invoice). */
+export type AddressInput = {
+  address: string;
+  city:    string;
+  state:   string;
+  zip:     string;
+};
+export type ContactInput = PersonInput & AddressInput;
+
 export type AttendeeInput = PersonInput & {
   attendance:    Attendance;
   badgeName:     string;
@@ -42,10 +51,19 @@ export type AttendeeInput = PersonInput & {
 export type RegistrationInput = {
   eventId:       string;
   type:          RegistrationType;
-  contact:       PersonInput;   // single/virtual: the same person as the attendee
+  contact:       ContactInput;  // single/virtual: the same person as the attendee
   attendees:     AttendeeInput[];
   paymentMethod: PaymentMethod;
   agreed:        boolean;
+};
+
+/** The sponsorship form, sent through the same mutation (type "sponsor"). */
+export type SponsorInput = {
+  eventId:       string;
+  type:          'sponsor';
+  levelId:       string;        // SponsorLevel id
+  contact:       ContactInput;
+  paymentMethod: PaymentMethod;
 };
 
 /** What the server returns to the form. */
@@ -56,7 +74,8 @@ export type RegistrationResult =
       totalCents:    number;
       dueDate:       string;
       paymentMethod: PaymentMethod;
-      attendeeCount: number;
+      attendeeCount: number;    // 0 for a sponsorship
+      sponsorLevel?: string;    // the sponsorship's name
       preview:       boolean;   // made while the event was still a draft (admin test)
       checkPayableTo:      string;
       checkMailingAddress: string;
@@ -80,6 +99,8 @@ export type RegistrationInfo =
       price: { singleCents: number; groupCents: number; virtualCents: number; until: string } | null;
       paymentMethods: PaymentMethod[];
       paymentDueText: string;
+      sponsorLevels:  SponsorLevel[];
+      sponsorDueText: string;
     }
   | { available: false; message: string };
 
@@ -95,9 +116,32 @@ export const emptyPerson = (): PersonInput => ({
   firstName: '', lastName: '', email: '', company: '', jobTitle: '', country: '', phone: '',
 });
 
+export const emptyAddress = (): AddressInput => ({ address: '', city: '', state: '', zip: '' });
+
 export const emptyAttendee = (attendance: Attendance, meals: string[]): AttendeeInput => ({
   ...emptyPerson(), attendance, badgeName: '', meals, dietary: '', accessibility: '',
 });
+
+/** Countries whose addresses need a state/province and postal code. */
+export const needsStateZip = (country: string) =>
+  /^(the )?(us|usa|united states|united states of america|america|canada)$/
+    .test(country.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim());
+
+/** Problems with the contact's company address (country included). */
+export function addressProblems(c: ContactInput, who: string): string[] {
+  const out: string[] = [];
+  const need = (v: string, label: string) => { if (!v.trim()) out.push(`${who}: ${label} is required.`); };
+  need(c.address, 'company address');
+  need(c.city, 'city');
+  if (needsStateZip(c.country)) {
+    need(c.state, 'state / province');
+    need(c.zip, 'zip / postal code');
+  }
+  for (const k of ['address', 'city', 'state', 'zip'] as const) {
+    if (c[k].length > MAX_LEN) out.push(`${who}: ${k} is too long.`);
+  }
+  return out;
+}
 
 /** Problems with one person's details, e.g. ["First name is required."]. */
 export function personProblems(p: PersonInput, who: string, requireAll: boolean): string[] {
@@ -112,8 +156,8 @@ export function personProblems(p: PersonInput, who: string, requireAll: boolean)
     need(p.country, 'country');
   }
   if (p.email.trim() && !isEmail(p.email)) out.push(`${who}: the email address doesn't look right.`);
-  for (const [k, v] of Object.entries(p)) {
-    if (typeof v === 'string' && v.length > MAX_LEN) out.push(`${who}: ${k} is too long.`);
+  for (const k of Object.keys(emptyPerson()) as (keyof PersonInput)[]) {
+    if (p[k].length > MAX_LEN) out.push(`${who}: ${k} is too long.`);
   }
   return out;
 }
@@ -134,7 +178,11 @@ export function registrationProblems(r: RegistrationInput, maxGroupSize: number)
     out.push('Please choose a registration type.');
   }
 
-  if (r.type === 'group') out.push(...personProblems(r.contact, 'Contact person', false));
+  if (r.type === 'group') {
+    out.push(...personProblems(r.contact, 'Contact person', false));
+    if (!r.contact.country.trim()) out.push('Contact person: country is required.');
+  }
+  out.push(...addressProblems(r.contact, r.type === 'group' ? 'Contact person' : 'Attendee'));
 
   r.attendees.forEach((a, i) => {
     out.push(...personProblems(a, n > 1 ? `Attendee ${i + 1}` : 'Attendee', true));
@@ -156,6 +204,18 @@ export function registrationProblems(r: RegistrationInput, maxGroupSize: number)
   if (!r.agreed) out.push('Please accept the registration terms.');
   return out;
 }
+
+/** Every problem with a sponsorship sign-up (empty = fine). */
+export function sponsorProblems(s: SponsorInput, levels: SponsorLevel[]): string[] {
+  const out: string[] = [];
+  if (!levels.some(l => l.id === s.levelId)) out.push('Please choose a sponsorship type.');
+  out.push(...personProblems(s.contact, 'Contact', true), ...addressProblems(s.contact, 'Contact'));
+  if (!ENABLED_PAYMENT_METHODS.includes(s.paymentMethod)) out.push('Please choose a payment method.');
+  return out;
+}
+
+/** "OPC27" + 1 → "OPC27-S001" (counted apart from registrations) */
+export const sponsorNumber = (prefix: string, n: number) => `${prefix}-S${String(n).padStart(3, '0')}`;
 
 /** "conf27" + 42 → "OPC27-0042" */
 export const registrationNumber = (prefix: string, n: number) => `${prefix}-${String(n).padStart(4, '0')}`;

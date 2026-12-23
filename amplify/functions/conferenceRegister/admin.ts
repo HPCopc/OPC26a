@@ -10,18 +10,20 @@ import { randomUUID } from 'node:crypto';
 import { parseMeals, parseSettings } from '../../shared/conferenceEvent';
 import { isEmail, paymentSummary, SINGLE_MAX, type Payment, type PersonInput } from '../../shared/registration';
 import {
-  T, db, localToday, attendeesOf, parseList,
+  T, db, localToday, attendeesOf, isSponsor, parseList,
   type AttendeeItem, type EventItem, type Identity, type Item, type RegistrationItem, type Av,
 } from './db';
 import { activeAttendeeCount, blockedDomain, ensureAccount, existingRegistration } from './people';
 import {
   load, sendAttendeeCancelled, sendInvoice, sendReceipt, sendReactivated, sendRegisteredEmails,
-  sendRegistrationCancelled, sendReminder, sendReplaced,
+  sendRegistrationCancelled, sendReminder, sendReplaced, sendSponsorReactivated,
 } from './notify';
 import { buildPdf, personName } from './pdf';
 
 type Result = { ok: true; [k: string]: unknown } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
+
+const NO_SPONSOR_INVOICE = 'Sponsor invoices are sent by hand, not from here.';
 
 const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const isYmd = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -117,6 +119,7 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
     case 'pdf': {
       const l = await load(str(input.registrationId, 100));
       const kind = input.kind === 'receipt' ? 'receipt' : 'invoice';
+      if (kind === 'invoice' && isSponsor(l.reg)) return fail(NO_SPONSOR_INVOICE);
       const bytes = await buildPdf(kind, l.reg, l.attendees, l.event);
       return {
         ok: true,
@@ -173,7 +176,7 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
         await db.set(T.attendee, { id: a.id }, { status: 'cancelled', cancelledWithRegistration: true, updatedAt: now });
       }
       await saveReg(reg, by,
-        `Registration cancelled (amount owed now $${(newTotal / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
+        `${isSponsor(reg) ? 'Sponsorship' : 'Registration'} cancelled (amount owed now $${(newTotal / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
         { status: 'cancelled', totalCents: newTotal, ...paymentFields(newTotal, parseList<Payment>(reg.payments)) });
       const warn = notify ? await tryEmail(`cancel ${reg.number}`, () => sendRegistrationCancelled(reg.id, active)) : null;
       return { ok: true, warning: warn };
@@ -201,6 +204,15 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
     case 'reactivateRegistration': {
       const reg = await getReg(input.registrationId);
       if (reg.status !== 'cancelled') return fail('This registration is not cancelled.');
+      if (isSponsor(reg)) {
+        const total = totalOr(input.newTotalCents, reg.sponsorPriceCents ?? 0);
+        if (total === null) return fail('Enter the new total.');
+        await saveReg(reg, by,
+          `Sponsorship reinstated (total now $${(total / 100).toFixed(2)})${str(input.reason) ? `: ${str(input.reason)}` : ''}`,
+          { status: 'active', totalCents: total, ...paymentFields(total, parseList<Payment>(reg.payments)) });
+        const warn = notify ? await tryEmail(`reinstate ${reg.number}`, () => sendSponsorReactivated(reg.id)) : null;
+        return { ok: true, warning: warn };
+      }
       const cancelled = (await attendeesOf(reg.id)).filter(a => a.status === 'cancelled');
       const flagged = cancelled.filter(a => a.cancelledWithRegistration === true);
       const people = flagged.length ? flagged : cancelled;
@@ -310,7 +322,7 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
       const reg = await getReg(input.registrationId);
       const f = (input.fields && typeof input.fields === 'object' ? input.fields : {}) as Record<string, unknown>;
       const fields: Item = {};
-      for (const k of ['contactFirstName', 'contactLastName', 'contactCompany', 'contactJobTitle', 'contactCountry', 'contactPhone', 'notes']) {
+      for (const k of ['contactFirstName', 'contactLastName', 'contactCompany', 'contactJobTitle', 'contactAddress', 'contactCity', 'contactState', 'contactZip', 'contactCountry', 'contactPhone', 'notes']) {
         if (k in f) fields[k] = str(f[k], k === 'notes' ? 5000 : 200);
       }
       if ('contactEmail' in f) {
@@ -340,6 +352,7 @@ export async function adminAction(action: string, rawInput: unknown, identity: I
 
     case 'resendInvoice': {
       const reg = await getReg(input.registrationId);
+      if (isSponsor(reg)) return fail(NO_SPONSOR_INVOICE);
       await sendInvoice(reg.id);
       await saveReg(reg, by, 'Invoice emailed to contact');
       return { ok: true };
@@ -422,6 +435,7 @@ export async function runReminders(dryRun = false) {
 
     for (const reg of regs) {
       if (reg.status === 'cancelled' || reg.isTest) continue;
+      if (isSponsor(reg)) continue;   // invoiced by hand, so the office follows up
       const m = paymentSummary(reg.totalCents ?? 0, parseList<Payment>(reg.payments));
       if (m.balanceCents <= 0) continue;
       const key = reminderDue(reg, today);

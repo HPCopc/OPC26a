@@ -228,13 +228,19 @@ const schema = a.schema({
   Registration: a.model({
     eventId:          a.string().required(),
     number:           a.string().required(),     // OPC27-0042
-    type:             a.string().required(),     // single | group | virtual
+    type:             a.string().required(),     // single | group | virtual | sponsor (no attendees)
+    sponsorLevel:     a.string(),                // sponsor: "Gold Sponsorship"
+    sponsorPriceCents: a.integer(),              // sponsor: that level's price at sign-up
     status:           a.string(),                // active | cancelled
     contactFirstName: a.string(),
     contactLastName:  a.string(),
     contactEmail:     a.string(),
     contactCompany:   a.string(),
     contactJobTitle:  a.string(),
+    contactAddress:   a.string(),
+    contactCity:      a.string(),
+    contactState:     a.string(),
+    contactZip:       a.string(),
     contactCountry:   a.string(),
     contactPhone:     a.string(),
     contactUserId:    a.string(),

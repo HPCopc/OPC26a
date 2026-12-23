@@ -156,6 +156,8 @@ export type RegistrationItem = {
   id: string; eventId: string; number: string; type: string; status?: string;
   contactFirstName?: string; contactLastName?: string; contactEmail?: string;
   contactCompany?: string; contactJobTitle?: string; contactCountry?: string; contactPhone?: string;
+  contactAddress?: string; contactCity?: string; contactState?: string; contactZip?: string;
+  sponsorLevel?: string; sponsorPriceCents?: number;
   contactUserId?: string;
   paymentMethod?: string; paymentStatus?: string; currency?: string;
   totalCents?: number; amountPaidCents?: number; refundedCents?: number;
@@ -164,6 +166,16 @@ export type RegistrationItem = {
   isTest?: boolean; notes?: string; history?: string;
   createdAt?: string;
 };
+
+/** A sponsorship: no attendees, and the office sends its invoice by hand. */
+export const isSponsor = (r: RegistrationItem) => r.type === 'sponsor';
+
+/** The contact's company address, one line per array item. */
+export const addressLines = (r: RegistrationItem) => [
+  r.contactAddress,
+  [r.contactCity, [r.contactState, r.contactZip].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+  r.contactCountry,
+].filter((x): x is string => !!x);
 
 export type AttendeeItem = {
   id: string; registrationId: string; eventId: string; number?: string;

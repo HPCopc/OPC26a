@@ -9,74 +9,20 @@ import { fetchAuthSession } from 'aws-amplify/auth';
 import type { Schema } from '@/amplify/data/resource';
 import { formatCents, attendeePriceCents, type RegistrationType } from '@/amplify/shared/conferenceEvent';
 import {
-  type AttendeeInput, type PersonInput, type PaymentMethod, type RegistrationInfo,
+  type AddressInput, type AttendeeInput, type PersonInput, type PaymentMethod, type RegistrationInfo,
   type RegistrationResult, type RegistrationInput,
-  emptyAttendee, emptyPerson, registrationProblems, SINGLE_MAX, GROUP_MIN,
+  emptyAddress, emptyAttendee, emptyPerson, registrationProblems, SINGLE_MAX, GROUP_MIN,
 } from '@/amplify/shared/registration';
 import { useUserProfile } from '@/lib/useUserProfile';
+import {
+  Box, Text, PersonFields, PaymentChoice, PaymentInstructions, PreviewNote,
+  dateLabel, parse, type AuthMode,
+} from './formParts';
 
 const client = generateClient<Schema>();
 
-type AuthMode = 'apiKey' | 'userPool';
-
-function parse<T>(raw: unknown): T | null {
-  let v = raw;
-  for (let i = 0; i < 2 && typeof v === 'string'; i++) {
-    try { v = JSON.parse(v); } catch { return null; }
-  }
-  return (v ?? null) as T | null;
-}
-
 const dayLabel = (d: string) =>
   new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-const dateLabel = (d: string) =>
-  new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-
-const inputCls = 'w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200';
-
-// ─── Small components ─────────────────────────────────────────────────────────
-
-function Box({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="border border-gray-200 rounded-lg p-5 bg-white space-y-4">
-      <h2 className="text-lg font-bold text-gray-900">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Text({ label, value, onChange, required, type = 'text', placeholder }: {
-  label: string; value: string; onChange: (v: string) => void;
-  required?: boolean; type?: string; placeholder?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="block text-sm font-medium text-gray-700 mb-1">
-        {label}{required && <span className="text-red-600"> *</span>}
-      </span>
-      <input className={inputCls} type={type} value={value} placeholder={placeholder}
-        onChange={e => onChange(e.target.value)} />
-    </label>
-  );
-}
-
-function PersonFields({ p, onChange, requireAll }: {
-  p: PersonInput; onChange: (p: PersonInput) => void; requireAll: boolean;
-}) {
-  const set = (k: keyof PersonInput) => (v: string) => onChange({ ...p, [k]: v });
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <Text label="First name" value={p.firstName} onChange={set('firstName')} required />
-      <Text label="Last name" value={p.lastName} onChange={set('lastName')} required />
-      <Text label="Email (company address)" type="email" value={p.email} onChange={set('email')} required />
-      <Text label="Company" value={p.company} onChange={set('company')} required />
-      <Text label="Job title" value={p.jobTitle} onChange={set('jobTitle')} required={requireAll} />
-      <Text label="Country" value={p.country} onChange={set('country')} required={requireAll} />
-      <Text label="Phone" type="tel" value={p.phone} onChange={set('phone')} />
-    </div>
-  );
-}
-
 // ─── Form ─────────────────────────────────────────────────────────────────────
 
 export default function RegistrationForm({ eventId }: { eventId?: string }) {
@@ -86,6 +32,7 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
 
   const [type, setType] = useState<RegistrationType>('single');
   const [contact, setContact] = useState<PersonInput>(emptyPerson());
+  const [address, setAddress] = useState<AddressInput>(emptyAddress());   // the contact's, whatever the type
   const [contactAttends, setContactAttends] = useState(true);
   const [attendees, setAttendees] = useState<AttendeeInput[]>([]);
   const [payment, setPayment] = useState<PaymentMethod>('check');
@@ -129,6 +76,10 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       jobTitle: profile.jobTitle ?? '', country: profile.country ?? '', phone: profile.phoneNumber ?? '',
     };
     setContact(c => (c.email ? c : me));
+    setAddress(a => (a.address || a.city ? a : {
+      address: profile.addressLine1 ?? '', city: profile.city ?? '',
+      state: profile.state ?? '', zip: profile.zipCode ?? '',
+    }));
     setAttendees(list => list.map((a, i) => (i === 0 && !a.email ? { ...a, ...me } : a)));
   }, [profileStatus, profile]);
 
@@ -198,7 +149,7 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
   const payload = (): RegistrationInput => ({
     eventId: info.eventId,
     type,
-    contact: type === 'group' ? contact : attendees[0] ?? emptyPerson(),
+    contact: { ...(type === 'group' ? contact : attendees[0] ?? emptyPerson()), ...address },
     attendees,
     paymentMethod: payment,
     agreed,
@@ -300,7 +251,8 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       {type === 'group' && (
         <Box title="2. Contact person">
           <p className="text-sm text-gray-600">Receives the invoice and all registration emails for the group.</p>
-          <PersonFields p={contact} onChange={updateContact} requireAll={false} />
+          <PersonFields p={contact} onChange={updateContact} requireAll={false}
+            address={address} onAddress={setAddress} />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={contactAttends} onChange={e => toggleContactAttends(e.target.checked)} />
             I am also attending (I am attendee 1)
@@ -329,7 +281,8 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
                   {contact.firstName || contact.lastName ? `${contact.firstName} ${contact.lastName}` : 'The contact person'} (details above)
                 </p>
               ) : (
-                <PersonFields p={a} onChange={p => setAttendee(i, { ...a, ...p })} requireAll />
+                <PersonFields p={a} onChange={p => setAttendee(i, { ...a, ...p })} requireAll
+                  {...(type !== 'group' && i === 0 ? { address, onAddress: setAddress } : {})} />
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
@@ -376,23 +329,7 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       </Box>
 
       <Box title={`${type === 'group' ? 4 : 3}. Payment`}>
-        <div className="space-y-2">
-          {info.paymentMethods.includes('check') && (
-            <label className="flex items-start gap-2 text-sm">
-              <input type="radio" name="pay" className="mt-1" checked={payment === 'check'} onChange={() => setPayment('check')} />
-              <span><strong>Check</strong>. Mailing details are shown after you register and on your invoice.</span>
-            </label>
-          )}
-          {info.paymentMethods.includes('wire') && (
-            <label className="flex items-start gap-2 text-sm">
-              <input type="radio" name="pay" className="mt-1" checked={payment === 'wire'} onChange={() => setPayment('wire')} />
-              <span><strong>Wire transfer</strong>. Bank details are shown after you register and on your invoice.</span>
-            </label>
-          )}
-          {!info.paymentMethods.includes('card') && (
-            <p className="text-xs text-gray-500">Credit card payment will be available soon.</p>
-          )}
-        </div>
+        <PaymentChoice methods={info.paymentMethods} value={payment} onChange={setPayment} after="register" />
         <p className="text-sm text-gray-600">Payment is due {info.paymentDueText}.</p>
       </Box>
 
@@ -430,36 +367,4 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
       </Box>
     </div>
   );
-}
-
-function PreviewNote() {
-  return (
-    <div className="border border-amber-300 bg-amber-50 rounded-lg p-3 text-sm text-amber-900">
-      <strong>Test mode.</strong> This event is still a Draft, so only admins can see this form.
-      Registrations made now are marked as tests.
-    </div>
-  );
-}
-
-function PaymentInstructions({ method, number, payableTo, address, wire }: {
-  method: PaymentMethod; number: string; payableTo: string; address: string; wire: string;
-}) {
-  if (method === 'check') {
-    return (
-      <Box title="How to pay by check">
-        <p className="text-sm text-gray-700">Make the check payable to <strong>{payableTo || '(to be confirmed)'}</strong> and write <strong>{number}</strong> on it.</p>
-        {address && <p className="text-sm text-gray-700 whitespace-pre-line"><span className="font-medium">Mail to:</span>{'\n'}{address}</p>}
-      </Box>
-    );
-  }
-  if (method === 'wire') {
-    return (
-      <Box title="How to pay by wire transfer">
-        <p className="text-sm text-gray-700">Use <strong>{number}</strong> as the payment reference.</p>
-        {wire ? <p className="text-sm text-gray-700 whitespace-pre-line">{wire}</p>
-          : <p className="text-sm text-gray-600">Bank details will be emailed to you.</p>}
-      </Box>
-    );
-  }
-  return null;
 }

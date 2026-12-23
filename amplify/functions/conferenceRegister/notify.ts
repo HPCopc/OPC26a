@@ -3,12 +3,13 @@
  * The registration emails: confirmation + invoice, attendee notes, receipts,
  * cancellations, replacements and payment reminders. Each is BCC'd to the
  * event's invoice address (registration@…) and replies go there too.
+ * Sponsors never get an invoice from here: the office sends it by hand.
  */
 
 import { formatCents, parseMeals, parseSettings, type EventSettings } from '../../shared/conferenceEvent';
 import { paymentSummary, type Payment } from '../../shared/registration';
 import {
-  T, db, attendeesOf, parseList,
+  T, db, addressLines, attendeesOf, isSponsor, parseList,
   type AttendeeItem, type EventItem, type RegistrationItem,
 } from './db';
 import { sendMail, SENDER, type Attachment } from './mail';
@@ -47,6 +48,9 @@ const eventLine = (e: EventItem) => {
 const contactName = (r: RegistrationItem) =>
   personName({ firstName: r.contactFirstName, lastName: r.contactLastName }) || 'there';
 
+/** What the row is, for the emails sponsors and registrants both get. */
+const noun = (r: RegistrationItem) => (isSponsor(r) ? 'sponsorship' : 'registration');
+
 const subj = (r: RegistrationItem, s: string) => `${r.isTest ? '[TEST] ' : ''}${s}`;
 
 const office = (s: EventSettings) => s.invoiceEmail || SENDER;
@@ -57,10 +61,10 @@ const signInHelp = (s: EventSettings) => [
   'and we will send you a new one.',
 ];
 
-const changedMind = (s: EventSettings) => [
+const changedMind = (s: EventSettings, what = 'registration') => [
   '',
   `Changed your mind? Reply to this email or write to ${office(s)}`,
-  'and we will reinstate your registration.',
+  `and we will reinstate your ${what}.`,
 ];
 
 function signOff(s: EventSettings) {
@@ -122,6 +126,7 @@ async function send(l: Loaded, to: string[], subject: string, text: string, atta
 export async function sendRegisteredEmails(registrationId: string) {
   const l = await load(registrationId);
   const { reg } = l;
+  if (isSponsor(reg)) return sendSponsorConfirmed(l);
   const m = money(l);
   await send(l, [reg.contactEmail ?? ''], `Registration confirmed: ${reg.number}`, [
     `Dear ${contactName(reg)},`,
@@ -145,6 +150,34 @@ export async function sendRegisteredEmails(registrationId: string) {
   for (const a of l.attendees.filter(x => x.status === 'active' && x.email !== reg.contactEmail)) {
     await sendAttendeeNote(l, a);
   }
+}
+
+/** Sponsor: confirmation only, with the details the office needs for the invoice. */
+async function sendSponsorConfirmed(l: Loaded) {
+  const { reg } = l;
+  const m = money(l);
+  await send(l, [reg.contactEmail ?? ''], `Sponsorship confirmed: ${reg.number}`, [
+    `Dear ${contactName(reg)},`,
+    '',
+    'Thank you for sponsoring:',
+    eventLine(l.event),
+    '',
+    `Sponsorship number: ${reg.number}`,
+    `Sponsorship type: ${reg.sponsorLevel ?? ''}`,
+    `Amount: ${formatCents(reg.totalCents ?? 0)}`,
+    `Payment method: ${reg.paymentMethod === 'wire' ? 'wire transfer' : reg.paymentMethod ?? ''}`,
+    ...(m.balanceCents > 0 ? [`Payment due by: ${longDate(reg.dueDate ?? '')}`] : []),
+    '',
+    'Contact:',
+    ...[
+      contactName(reg), reg.contactJobTitle, reg.contactCompany, ...addressLines(reg),
+      reg.contactEmail, reg.contactPhone,
+    ].filter(Boolean).map(x => `  ${x}`),
+    '',
+    'An invoice will be sent to you separately.',
+    ...(m.balanceCents > 0 ? ['', howToPay(l)] : []),
+    signOff(l.settings),
+  ].join('\n'));
 }
 
 async function sendAttendeeNote(l: Loaded, a: AttendeeItem, replacing?: AttendeeItem) {
@@ -197,12 +230,12 @@ export async function sendReceipt(registrationId: string, payment: Payment) {
   await send(l, [l.reg.contactEmail ?? ''], `Payment received: ${l.reg.number}`, [
     `Dear ${contactName(l.reg)},`,
     '',
-    `We have received your payment of ${formatCents(payment.cents)} for registration ${l.reg.number}`,
+    `We have received your payment of ${formatCents(payment.cents)} for ${noun(l.reg)} ${l.reg.number}`,
     `(${l.event.name}). Thank you.`,
     '',
     m.balanceCents > 0
       ? `Balance still due: ${formatCents(m.balanceCents)} by ${longDate(l.reg.dueDate ?? '')}.`
-      : 'Your registration is now paid in full.',
+      : `Your ${noun(l.reg)} is now paid in full.`,
     '',
     'Your receipt is attached.',
     signOff(l.settings),
@@ -215,19 +248,21 @@ export async function sendReceipt(registrationId: string, payment: Payment) {
 export async function sendRegistrationCancelled(registrationId: string, wereActive: AttendeeItem[]) {
   const l = await load(registrationId);
   const m = money(l);
-  await send(l, [l.reg.contactEmail ?? ''], `Registration cancelled: ${l.reg.number}`, [
+  const sponsor = isSponsor(l.reg);
+  const what = sponsor ? 'Sponsorship' : 'Registration';
+  await send(l, [l.reg.contactEmail ?? ''], `${what} cancelled: ${l.reg.number}`, [
     `Dear ${contactName(l.reg)},`,
     '',
-    `Registration ${l.reg.number} for ${l.event.name} has been cancelled.`,
+    `${what} ${l.reg.number} for ${l.event.name} has been cancelled.`,
     '',
     ...(m.balanceCents > 0
-      ? [`Amount still due: ${formatCents(m.balanceCents)}. An updated invoice is attached.`, '', howToPay(l)]
+      ? [`Amount still due: ${formatCents(m.balanceCents)}. An updated invoice ${sponsor ? 'will be sent to you separately' : 'is attached'}.`, '', howToPay(l)]
       : m.balanceCents < 0
         ? [`A refund of ${formatCents(-m.balanceCents)} is due to you. We will be in touch about it.`]
         : ['Nothing further is owed.']),
-    ...changedMind(l.settings),
+    ...changedMind(l.settings, noun(l.reg)),
     signOff(l.settings),
-  ].join('\n'), m.balanceCents > 0 ? [await pdf('invoice', l)] : undefined);
+  ].join('\n'), m.balanceCents > 0 && !sponsor ? [await pdf('invoice', l)] : undefined);
 
   for (const a of wereActive.filter(x => x.email !== l.reg.contactEmail)) {
     await send(l, [a.email], `Registration cancelled: ${l.event.name}`, [
@@ -320,6 +355,26 @@ export async function sendReactivated(registrationId: string, people: AttendeeIt
       signOff(l.settings),
     ].join('\n'));
   }
+}
+
+/** A cancelled sponsorship is active again (no invoice attached). */
+export async function sendSponsorReactivated(registrationId: string) {
+  const l = await load(registrationId);
+  const m = money(l);
+  await send(l, [l.reg.contactEmail ?? ''], `Sponsorship reinstated: ${l.reg.number}`, [
+    `Dear ${contactName(l.reg)},`,
+    '',
+    `Your ${l.reg.sponsorLevel || 'sponsorship'} (${l.reg.number}) has been reinstated for:`,
+    eventLine(l.event),
+    '',
+    `Total: ${formatCents(l.reg.totalCents ?? 0)}`,
+    ...(m.netPaidCents ? [`Paid: ${formatCents(m.netPaidCents)}`] : []),
+    ...(m.balanceCents > 0
+      ? [`Balance due: ${formatCents(m.balanceCents)} by ${longDate(l.reg.dueDate ?? '')}`, '', howToPay(l)]
+      : m.balanceCents < 0 ? [`A refund of ${formatCents(-m.balanceCents)} is due to you. We will be in touch about it.`]
+      : ['Nothing further is owed.']),
+    signOff(l.settings),
+  ].join('\n'));
 }
 
 // ── Replacement ──────────────────────────────────────────────────────────────

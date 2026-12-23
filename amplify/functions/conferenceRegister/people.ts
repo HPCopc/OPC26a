@@ -9,7 +9,7 @@ import {
   type AttributeType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { isDisposableEmailDomain } from 'disposable-email-domains-js';
-import type { PersonInput } from '../../shared/registration';
+import type { AddressInput, PersonInput } from '../../shared/registration';
 import { domainCandidates, isDefaultBlocked } from '../../shared/blockedEmailDomains';
 import { T, db, type Av } from './db';
 
@@ -105,7 +105,7 @@ async function resendUnusedInvitation(email: string) {
 }
 
 /** The person's account (found or created) with the event added to their profile. */
-export async function ensureAccount(p: PersonInput, eventId: string): Promise<string | null> {
+export async function ensureAccount(p: PersonInput & Partial<AddressInput>, eventId: string): Promise<string | null> {
   const email = p.email.trim().toLowerCase();
   let sub = await findUserSub(email);
   let created = false;
@@ -152,7 +152,7 @@ export async function ensureAccount(p: PersonInput, eventId: string): Promise<st
         phoneNumber: '',
         companyName: p.company.trim(),
         jobTitle:    p.jobTitle.trim(),
-        addressLine1: '', city: '', state: '', zipCode: '',
+        addressLine1: p.address ?? '', city: p.city ?? '', state: p.state ?? '', zipCode: p.zip ?? '',
         country:     p.country.trim(),
         subscriptionType: 'free',
         profileCompleted: false,

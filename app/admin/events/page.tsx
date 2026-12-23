@@ -8,7 +8,7 @@ import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '@/amplify/data/resource';
 import { useMessage } from '@/lib/utils';
 import {
-  type PricePeriod, type Meal, type EventSettings, type EventStatus,
+  type PricePeriod, type Meal, type EventSettings, type SponsorLevel, type EventStatus,
   EVENT_STATUSES, defaultMeals, defaultSettings,
   parsePrices, parseMeals, parseSettings,
   priceProblems, periodFor, formatCents, dollarsToCents,
@@ -19,6 +19,8 @@ const client = generateClient<Schema>({ authMode: 'userPool' });
 type EventRecord = Schema['ConferenceEvent']['type'];
 
 type PriceRow = { from: string; to: string; single: string; group: string; virtual: string };
+
+type SponsorRow = { id: string; name: string; price: string };
 
 type Form = {
   eventId:   string;
@@ -31,11 +33,14 @@ type Form = {
   capacity:  string;
   prices:    PriceRow[];
   meals:     Meal[];
+  sponsors:  SponsorRow[];   // settings.sponsorLevels while editing
   settings:  EventSettings;
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
 const dollars = (c: number) => (c / 100).toFixed(2);
+const sponsorRows = (s: EventSettings): SponsorRow[] =>
+  s.sponsorLevels.map(l => ({ id: l.id, name: l.name, price: dollars(l.cents) }));
 
 /** "conf27" → "OPC27" */
 const prefixFor = (eventId: string) => `OPC${eventId.replace(/\D/g, '') || ''}`;
@@ -52,6 +57,7 @@ function conf27Defaults(): Form {
     capacity: '',
     prices: [],
     meals: defaultMeals('2027-04-05', '2027-04-06'),
+    sponsors: sponsorRows(defaultSettings('OPC27')),
     settings: { ...defaultSettings('OPC27'), paymentDueBy: '2027-04-01' },
   };
 }
@@ -59,7 +65,8 @@ function conf27Defaults(): Form {
 function blankForm(): Form {
   return {
     eventId: '', name: '', startDate: '', endDate: '', venue: '', city: '',
-    status: 'draft', capacity: '', prices: [], meals: [], settings: defaultSettings(''),
+    status: 'draft', capacity: '', prices: [], meals: [],
+    sponsors: sponsorRows(defaultSettings('')), settings: defaultSettings(''),
   };
 }
 
@@ -78,6 +85,7 @@ function toForm(e: EventRecord): Form {
       single: dollars(p.singleCents), group: dollars(p.groupCents), virtual: dollars(p.virtualCents),
     })),
     meals:     parseMeals(e.meals),
+    sponsors:  sponsorRows(parseSettings(e.settings, prefixFor(e.eventId))),
     settings:  parseSettings(e.settings, prefixFor(e.eventId)),
   };
 }
@@ -177,6 +185,13 @@ export default function AdminEventsPage() {
     const meals = form.meals.filter(m => m.label.trim() && m.day);
     if (new Set(meals.map(m => m.id)).size !== meals.length) return { error: 'Two meals have the same day and name.' };
 
+    const sponsorLevels: SponsorLevel[] = [];
+    for (const [i, r] of form.sponsors.entries()) {
+      const c = dollarsToCents(r.price);
+      if (!r.name.trim() || !c) return { error: `Sponsorship row ${i + 1}: enter a name and an amount above zero.` };
+      sponsorLevels.push({ id: r.id, name: r.name.trim(), cents: c });
+    }
+
     const capacity = form.capacity.trim() ? parseInt(form.capacity, 10) : null;
     if (form.capacity.trim() && (!Number.isFinite(capacity) || (capacity as number) < 1)) {
       return { error: 'Capacity must be a whole number (or empty for no limit).' };
@@ -197,7 +212,7 @@ export default function AdminEventsPage() {
         capacity,
         prices:    JSON.stringify(prices),
         meals:     JSON.stringify(meals),
-        settings:  JSON.stringify(form.settings),
+        settings:  JSON.stringify({ ...form.settings, sponsorLevels }),
       },
     };
   }
@@ -394,6 +409,8 @@ function EventForm({ form, setForm, isEdit, saving, message, onSave, onCancel }:
     const id = `${day || 'day'}-meal-${Math.random().toString(36).slice(2, 7)}`;
     set({ meals: [...form.meals, { id, day, label: '' }] });
   }
+  const setSponsor = (i: number, patch: Partial<SponsorRow>) =>
+    set({ sponsors: form.sponsors.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   function moveMeal(i: number, d: -1 | 1) {
     const meals = [...form.meals];
     const j = i + d;
@@ -535,6 +552,25 @@ function EventForm({ form, setForm, isEdit, saving, message, onSave, onCancel }:
               </button>
             )}
           </div>
+        </div>
+      </Section>
+
+      <Section title="Sponsorships (USD)"
+        hint="Choices on the sponsorship sign-up form (/conference/sponsorships). A change affects new sign-ups only. Remove every row to close the form.">
+        <div className="space-y-2">
+          {form.sponsors.map((r, i) => (
+            <div key={r.id} className="flex gap-2 items-center">
+              <input className={`${inputCls} flex-1`} placeholder="Gold Sponsorship" value={r.name}
+                onChange={e => setSponsor(i, { name: e.target.value })} />
+              <input className={`${inputCls} max-w-36`} inputMode="decimal" placeholder="0.00" value={r.price}
+                onChange={e => setSponsor(i, { price: e.target.value })} />
+              <button type="button" onClick={() => set({ sponsors: form.sponsors.filter((_, j) => j !== i) })}
+                className="px-2 py-1 text-xs border border-red-200 text-red-600 rounded bg-white hover:bg-red-50">✕</button>
+            </div>
+          ))}
+          <button type="button"
+            onClick={() => set({ sponsors: [...form.sponsors, { id: `level-${Math.random().toString(36).slice(2, 7)}`, name: '', price: '' }] })}
+            className="px-3 py-1.5 text-xs border rounded bg-white hover:bg-slate-50">+ Add sponsorship</button>
         </div>
       </Section>
 

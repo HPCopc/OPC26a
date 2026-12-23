@@ -29,6 +29,9 @@ function list<X>(raw: unknown): X[] {
 }
 const name = (a: { firstName?: string | null; lastName?: string | null }) => `${a.firstName ?? ''} ${a.lastName ?? ''}`.trim();
 const contactName = (r: RegRec) => `${r.contactFirstName ?? ''} ${r.contactLastName ?? ''}`.trim();
+const isSponsor = (r: RegRec) => r.type === 'sponsor';
+const cityLine = (r: RegRec) =>
+  [r.contactCity, [r.contactState, r.contactZip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 const money = (r: RegRec) => paymentSummary(r.totalCents ?? 0, list<Payment>(r.payments));
 const signed = (c: number) => (c < 0 ? `-${formatCents(-c)}` : formatCents(c));
 
@@ -124,7 +127,8 @@ export default function RegistrationsAdmin() {
       billed += r.totalCents ?? 0; paid += m.netPaidCents; due += Math.max(0, m.balanceCents);
     }
     return {
-      registrations: live.length,
+      registrations: live.filter(r => !isSponsor(r)).length,
+      sponsors: live.filter(isSponsor).length,
       inPerson: people.filter(a => a.attendance !== 'virtual').length,
       virtual: people.filter(a => a.attendance === 'virtual').length,
       billed, paid, due,
@@ -142,12 +146,34 @@ export default function RegistrationsAdmin() {
       if (filter === 'paid' && m.status !== 'paid') return false;
       if (filter === 'cancelled' && r.status !== 'cancelled') return false;
       if (filter === 'test' && !r.isTest) return false;
+      if (filter === 'sponsors' && !isSponsor(r)) return false;
       if (!q) return true;
-      const hay = [r.number, contactName(r), r.contactEmail, r.contactCompany,
+      const hay = [r.number, contactName(r), r.contactEmail, r.contactCompany, r.sponsorLevel,
         ...(attsByReg.get(r.id) ?? []).flatMap(a => [name(a), a.email, a.company])].join(' ').toLowerCase();
       return hay.includes(q);
     });
   }, [regs, attsByReg, search, filter]);
+
+  function saveCsv(what: string, rows: string[][]) {
+    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const csv = rows.map(r => r.map(esc).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `${eventId}-${what}-${todayYmd()}.csv`; link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportSponsors() {
+    const rows = regs.filter(r => isSponsor(r) && r.status !== 'cancelled').map(r => [
+      r.number, r.isTest ? 'TEST' : '', r.sponsorLevel ?? '', ((r.totalCents ?? 0) / 100).toFixed(2),
+      r.contactFirstName ?? '', r.contactLastName ?? '', r.contactJobTitle ?? '', r.contactCompany ?? '',
+      r.contactAddress ?? '', r.contactCity ?? '', r.contactState ?? '', r.contactZip ?? '', r.contactCountry ?? '',
+      r.contactEmail ?? '', r.contactPhone ?? '', r.priceDate ?? '', r.dueDate ?? '', r.paymentMethod ?? '',
+      PAYMENT_STATUS_LABEL[money(r).status],
+    ]);
+    saveCsv('sponsors', [['Number', 'Test', 'Sponsorship', 'Amount', 'First name', 'Last name', 'Job title', 'Company',
+      'Address', 'City', 'State', 'Zip', 'Country', 'Email', 'Phone', 'Signed up', 'Due', 'Method', 'Payment'], ...rows]);
+  }
 
   function exportCsv() {
     const regById = new Map(regs.map(r => [r.id, r]));
@@ -164,16 +190,13 @@ export default function RegistrationsAdmin() {
           a.jobTitle ?? '', a.country ?? '', a.phone ?? '', a.attendance === 'virtual' ? 'virtual' : 'in person',
           a.badgeName ?? '', list<string>(a.meals).map(mealLabel).join('; '), a.dietary ?? '', a.accessibility ?? '',
           PAYMENT_STATUS_LABEL[money(r).status],
+          r.contactAddress ?? '', r.contactCity ?? '', r.contactState ?? '', r.contactZip ?? '', r.contactCountry ?? '',
         ];
       });
     const head = ['Number', 'Test', 'First name', 'Last name', 'Email', 'Company', 'Job title', 'Country', 'Phone',
-      'Attendance', 'Badge name', 'Meals', 'Dietary', 'Accessibility', 'Payment'];
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const csv = [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = `${eventId}-attendees-${todayYmd()}.csv`; link.click();
-    URL.revokeObjectURL(url);
+      'Attendance', 'Badge name', 'Meals', 'Dietary', 'Accessibility', 'Payment',
+      'Billing address', 'Billing city', 'Billing state', 'Billing zip', 'Billing country'];
+    saveCsv('attendees', [head, ...rows]);
   }
 
   async function checkReminders() {
@@ -210,9 +233,10 @@ export default function RegistrationsAdmin() {
         />
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-7 gap-3">
             {[
               ['Registrations', String(stats.registrations)],
+              ['Sponsors', String(stats.sponsors)],
               ['In person', String(stats.inPerson)],
               ['Virtual', String(stats.virtual)],
               ['Billed', formatCents(stats.billed)],
@@ -238,11 +262,13 @@ export default function RegistrationsAdmin() {
               <option value="overdue">Overdue</option>
               <option value="paid">Paid</option>
               <option value="cancelled">Cancelled</option>
+              <option value="sponsors">Sponsors</option>
               <option value="test">Test</option>
             </select>
             <div className="ml-auto flex gap-2">
               <button onClick={checkReminders} className={btnPlain}>Reminders due today</button>
               <button onClick={exportCsv} className={btnPlain}>Export attendees (CSV)</button>
+              <button onClick={exportSponsors} className={btnPlain}>Export sponsors (CSV)</button>
               <button onClick={reload} className={btnPlain}>Refresh</button>
             </div>
           </div>
@@ -274,8 +300,10 @@ export default function RegistrationsAdmin() {
                         <div className="font-medium">{contactName(r)}</div>
                         <div className="text-xs text-slate-500">{r.contactCompany} · {r.contactEmail}</div>
                       </td>
-                      <td className="px-3 py-2 capitalize">{r.type}</td>
-                      <td className="px-3 py-2">{people}</td>
+                      <td className="px-3 py-2 capitalize">
+                        {isSponsor(r) ? <><span className="text-xs px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800">Sponsor</span> {r.sponsorLevel}</> : r.type}
+                      </td>
+                      <td className="px-3 py-2">{isSponsor(r) ? '—' : people}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{formatCents(r.totalCents ?? 0)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{signed(m.balanceCents)}</td>
                       <td className={`px-3 py-2 whitespace-nowrap ${overdue ? 'text-red-700 font-semibold' : ''}`}>{r.dueDate}</td>
@@ -328,6 +356,8 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
   const payments = list<Payment>(reg.payments);
   const history = list<{ at: string; by: string; action: string }>(reg.history);
   const cancelled = reg.status === 'cancelled';
+  const sponsor = isSponsor(reg);   // no attendees; invoiced by hand
+  const noun = sponsor ? 'sponsorship' : 'registration';
   const sorted = [...attendees].sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
   // Who comes back if the whole registration is reinstated (same rule as the server).
   const cancelledAtts = attendees.filter(a => a.status === 'cancelled');
@@ -374,23 +404,23 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
         {cancelled
           ? <span className="text-xs px-2 py-0.5 rounded bg-red-50 text-red-700">Cancelled</span>
           : <span className={`text-xs px-2 py-0.5 rounded ${STATUS_STYLE[m.status]}`}>{PAYMENT_STATUS_LABEL[m.status]}</span>}
-        <span className="text-sm text-slate-500 capitalize">{reg.type} · registered {reg.priceDate} · {reg.paymentMethod}</span>
+        <span className="text-sm text-slate-500 capitalize">{sponsor ? reg.sponsorLevel : reg.type} · {sponsor ? 'signed up' : 'registered'} {reg.priceDate} · {reg.paymentMethod}</span>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button disabled={busy} onClick={() => download('invoice')} className={btnPlain}>Download invoice</button>
+        {!sponsor && <button disabled={busy} onClick={() => download('invoice')} className={btnPlain}>Download invoice</button>}
         <button disabled={busy || !payments.length} onClick={() => download('receipt')} className={btnPlain}>Download receipt</button>
-        <button disabled={busy} onClick={() => run('resendInvoice', { registrationId: reg.id }, `Invoice emailed to ${reg.contactEmail}.`)} className={btnPlain}>Email invoice</button>
+        {!sponsor && <button disabled={busy} onClick={() => run('resendInvoice', { registrationId: reg.id }, `Invoice emailed to ${reg.contactEmail}.`)} className={btnPlain}>Email invoice</button>}
         <button disabled={busy || cancelled}
-          onClick={() => confirm('Send the confirmation emails again to the contact and every attendee?')
+          onClick={() => confirm(sponsor ? 'Send the confirmation email again to the sponsor?' : 'Send the confirmation emails again to the contact and every attendee?')
             && run('resendConfirmation', { registrationId: reg.id }, 'Confirmation emails sent.')}
-          className={btnPlain}>Resend confirmations</button>
+          className={btnPlain}>Resend confirmation{sponsor ? '' : 's'}</button>
         <button disabled={busy}
           onClick={() => confirm(reg.isTest ? 'Mark this as a real registration?' : 'Mark this as a test registration? It will be left out of totals and reminders, and can then be deleted.')
             && run('updateRegistration', { registrationId: reg.id, fields: { isTest: !reg.isTest } }, reg.isTest ? 'Marked as real.' : 'Marked as test.')}
           className={btnPlain}>{reg.isTest ? 'Mark as real' : 'Mark as test'}</button>
-        {!cancelled && <button disabled={busy} onClick={() => setModal({ kind: 'cancelReg' })} className={btnDanger}>Cancel registration</button>}
-        {cancelled && <button disabled={busy} onClick={() => setModal({ kind: 'reactivateReg' })} className={btnPrimary}>Reactivate registration</button>}
+        {!cancelled && <button disabled={busy} onClick={() => setModal({ kind: 'cancelReg' })} className={btnDanger}>Cancel {noun}</button>}
+        {cancelled && <button disabled={busy} onClick={() => setModal({ kind: 'reactivateReg' })} className={btnPrimary}>Reactivate {noun}</button>}
         {reg.isTest && <button disabled={busy} onClick={() => setModal({ kind: 'delete' })} className={btnDanger}>Delete test</button>}
       </div>
 
@@ -402,8 +432,10 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
           </div>
           <div className="font-medium">{contactName(reg)}</div>
           <div>{reg.contactJobTitle}{reg.contactJobTitle && reg.contactCompany ? ', ' : ''}{reg.contactCompany}</div>
+          {reg.contactAddress && <div>{reg.contactAddress}</div>}
+          <div>{[cityLine(reg), reg.contactCountry].filter(Boolean).join(', ')}</div>
           <div>{reg.contactEmail}</div>
-          <div>{[reg.contactPhone, reg.contactCountry].filter(Boolean).join(' · ')}</div>
+          <div>{reg.contactPhone}</div>
         </section>
 
         <section className="border rounded-xl p-4 bg-white shadow-sm text-sm space-y-2">
@@ -443,7 +475,7 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
         </section>
       </div>
 
-      <section className="border rounded-xl bg-white shadow-sm overflow-x-auto">
+      {!sponsor && <section className="border rounded-xl bg-white shadow-sm overflow-x-auto">
         <h3 className="font-semibold text-sm px-4 pt-3">Attendees</h3>
         <table className="w-full text-sm mt-2">
           <thead className="bg-slate-50 border-y text-left">
@@ -481,7 +513,7 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
             })}
           </tbody>
         </table>
-      </section>
+      </section>}
 
       <div className="grid md:grid-cols-2 gap-4">
         <section className="border rounded-xl p-4 bg-white shadow-sm space-y-2">
@@ -513,9 +545,10 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
                   modal.kind === 'refund' ? 'Refund recorded.' : v.notify ? `Payment recorded; receipt emailed to ${reg.contactEmail}.` : 'Payment recorded.')} />
             )}
             {modal.kind === 'cancelReg' && (
-              <CancelForm title={`Cancel ${reg.number}`} submitLabel="Cancel registration" defaultCents={0} busy={busy} onCancel={() => setModal(null)}
-                help={`All ${attendees.filter(a => a.status === 'active').length} active attendee(s) are cancelled. Enter what is still owed: 0 for no charge, or a cancellation fee. Paid so far: ${formatCents(m.netPaidCents)}.`}
-                onSubmit={v => run('cancelRegistration', { registrationId: reg.id, ...v }, 'Registration cancelled.')} />
+              <CancelForm title={`Cancel ${reg.number}`} submitLabel={`Cancel ${noun}`} defaultCents={0} busy={busy} onCancel={() => setModal(null)}
+                notifyLabel={sponsor ? 'Email the sponsor' : undefined}
+                help={sponsor ? `Enter what is still owed: 0 for no charge, or a cancellation fee. Paid so far: ${formatCents(m.netPaidCents)}.` : `All ${attendees.filter(a => a.status === 'active').length} active attendee(s) are cancelled. Enter what is still owed: 0 for no charge, or a cancellation fee. Paid so far: ${formatCents(m.netPaidCents)}.`}
+                onSubmit={v => run('cancelRegistration', { registrationId: reg.id, ...v }, sponsor ? 'Sponsorship cancelled.' : 'Registration cancelled.')} />
             )}
             {modal.kind === 'cancelAtt' && (
               <CancelForm title={`Cancel ${name(modal.a)}`} submitLabel="Cancel attendee" busy={busy} onCancel={() => setModal(null)}
@@ -524,10 +557,10 @@ function Detail({ reg, attendees, meals, onBack, onChanged, onError, onDeleted }
                 onSubmit={v => run('cancelAttendee', { attendeeId: modal.a.id, ...v }, `${name(modal.a)} cancelled.`)} />
             )}
             {modal.kind === 'reactivateReg' && (
-              <CancelForm title={`Reactivate ${reg.number}`} submitLabel="Reactivate registration" busy={busy} onCancel={() => setModal(null)}
-                defaultCents={comingBack.reduce((t, a) => t + (a.priceCents ?? 0), 0)}
-                notifyLabel="Email the contact (with the updated invoice) and the reinstated attendee(s)"
-                help={`Same number (${reg.number}). Back to active: ${comingBack.map(name).join(', ') || 'nobody'}. The suggested total is their original prices; change it if needed. Paid so far: ${formatCents(m.netPaidCents)}. It will be refused if the event is full or one of them has registered again since.`}
+              <CancelForm title={`Reactivate ${reg.number}`} submitLabel={`Reactivate ${noun}`} busy={busy} onCancel={() => setModal(null)}
+                defaultCents={sponsor ? reg.sponsorPriceCents ?? 0 : comingBack.reduce((t, a) => t + (a.priceCents ?? 0), 0)}
+                notifyLabel={sponsor ? 'Email the sponsor' : 'Email the contact (with the updated invoice) and the reinstated attendee(s)'}
+                help={sponsor ? `Same number (${reg.number}). The suggested total is the original price; change it if needed. Paid so far: ${formatCents(m.netPaidCents)}.` : `Same number (${reg.number}). Back to active: ${comingBack.map(name).join(', ') || 'nobody'}. The suggested total is their original prices; change it if needed. Paid so far: ${formatCents(m.netPaidCents)}. It will be refused if the event is full or one of them has registered again since.`}
                 onSubmit={v => run('reactivateRegistration', { registrationId: reg.id, ...v }, `${reg.number} reactivated.`)} />
             )}
             {modal.kind === 'reactivateAtt' && (
@@ -736,6 +769,8 @@ function EditRegForm({ reg, busy, onCancel, onSubmit }: {
   const [p, setP] = useState<Record<string, string>>({
     contactFirstName: reg.contactFirstName ?? '', contactLastName: reg.contactLastName ?? '',
     contactEmail: reg.contactEmail ?? '', contactCompany: reg.contactCompany ?? '',
+    contactAddress: reg.contactAddress ?? '', contactCity: reg.contactCity ?? '',
+    contactState: reg.contactState ?? '', contactZip: reg.contactZip ?? '',
     contactJobTitle: reg.contactJobTitle ?? '', contactCountry: reg.contactCountry ?? '',
     contactPhone: reg.contactPhone ?? '', dueDate: reg.dueDate ?? '',
     paymentMethod: reg.paymentMethod ?? 'check', total: ((reg.totalCents ?? 0) / 100).toFixed(2),
@@ -756,7 +791,9 @@ function EditRegForm({ reg, busy, onCancel, onSubmit }: {
       <div className="grid grid-cols-2 gap-3">
         {f('contactFirstName', 'Contact first name')}{f('contactLastName', 'Contact last name')}
         {f('contactEmail', 'Contact email')}{f('contactCompany', 'Company')}
-        {f('contactJobTitle', 'Job title')}{f('contactCountry', 'Country')}
+        {f('contactJobTitle', 'Job title')}{f('contactAddress', 'Company address')}
+        {f('contactCity', 'City')}{f('contactState', 'State / province')}
+        {f('contactZip', 'Zip / postal code')}{f('contactCountry', 'Country')}
         {f('contactPhone', 'Phone')}{f('dueDate', 'Payment due', 'date')}
         <Field label="Payment method">
           <select className={input} value={p.paymentMethod} onChange={e => setP({ ...p, paymentMethod: e.target.value })}>
@@ -765,7 +802,7 @@ function EditRegForm({ reg, busy, onCancel, onSubmit }: {
         </Field>
         {f('total', 'Total (USD)')}
       </div>
-      <p className="text-xs text-slate-500">Changing the total doesn&apos;t email anyone; use &quot;Email invoice&quot; afterwards if needed.</p>
+      <p className="text-xs text-slate-500">Changing the total doesn&apos;t email anyone{isSponsor(reg) ? '.' : '; use "Email invoice" afterwards if needed.'}</p>
       {err && <p className="text-sm text-red-700">{err}</p>}
       <Actions busy={busy} onCancel={onCancel} label="Save" />
     </form>

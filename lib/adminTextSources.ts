@@ -31,12 +31,13 @@ async function listAll<T>(fetchPage: (nextToken?: string | null) => Promise<any>
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
 export async function loadTextSources(): Promise<TextSource[]> {
-  const [metas, publicBodies, protectedBodies, pages, boxes] = await Promise.all([
+  const [metas, publicBodies, protectedBodies, pages, boxes, ads] = await Promise.all([
     listAll<Schema['ContentMeta']['type']>(t => client.models.ContentMeta.list({ limit: 1000, nextToken: t })),
     listAll<Schema['PublicContentBody']['type']>(t => client.models.PublicContentBody.list({ limit: 1000, nextToken: t })),
     listAll<Schema['ProtectedContentBody']['type']>(t => client.models.ProtectedContentBody.list({ limit: 1000, nextToken: t })),
     listAll<Schema['Page']['type']>(t => client.models.Page.list({ limit: 1000, nextToken: t })),
     listAll<Schema['HomeBox']['type']>(t => client.models.HomeBox.list({ limit: 1000, nextToken: t })),
+    listAll<Schema['SiteAd']['type']>(t => client.models.SiteAd.list({ limit: 1000, nextToken: t })),
   ]);
 
   const titleByMeta = new Map(metas.map(m => [m.id, m.title]));
@@ -56,6 +57,10 @@ export async function loadTextSources(): Promise<TextSource[]> {
     ...boxes.map(h => ({
       kind: 'Home page box', title: h.title, href: '/admin/home',
       text: join(h.description, h.titleLink, h.moreLink, ...(h.buttons ?? []).map(b => b?.href)),
+    })),
+    ...ads.map(ad => ({
+      kind: 'Ad', title: ad.name, href: '/admin/sponsors',
+      text: join(ad.imageUrl, ad.href),
     })),
   ];
 }

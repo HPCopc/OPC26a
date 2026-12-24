@@ -108,7 +108,7 @@ export default function SponsorshipForm({ eventId }: { eventId?: string }) {
   }
 
   return (
-    <div ref={top} className="space-y-5 scroll-mt-24">
+    <div ref={top} className="space-y-5 scroll-mt-4">
       {result ? (
         <>
           {result.preview && <PreviewNote />}

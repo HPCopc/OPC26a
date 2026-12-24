@@ -34,12 +34,163 @@ const primaryNav: NavItem[] = [
   { label: 'Conference',  href: '/conference'  },
 ];
 
-export default function Header() {
+type UserInfo = { name?: string; email?: string; role?: string };
+
+/** Sign In / Register, or the signed-in user's button and dropdown. */
+function AccountArea({ isLoggedIn, userInfo, onSignOut }: {
+  isLoggedIn: boolean; userInfo: UserInfo | null; onSignOut: () => void;
+}) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [menuOpen, setMenuOpen]         = useState(false);   // phone/tablet menu
-  const [userInfo, setUserInfo]         = useState<{ name?: string; email?: string; role?: string } | null>(null);
-  const [isLoggedIn, setIsLoggedIn]     = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  return isLoggedIn ? (
+    <div className="relative" ref={dropdownRef}>
+      <button
+        onClick={() => setDropdownOpen(prev => !prev)}
+        className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
+      >
+        <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold flex items-center justify-center">
+          {userInfo?.name?.slice(0, 2).toUpperCase() || 'ME'}
+        </span>
+        <span className="hidden md:block">{userInfo?.name ?? 'Account'}</span>
+        <svg className="w-3 h-3 opacity-60" viewBox="0 0 12 12" fill="none">
+          <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
+
+      {dropdownOpen && (
+        <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-lg z-50 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100">
+            <p className="text-sm font-medium text-gray-900 truncate">{userInfo?.name}</p>
+            <p className="text-xs text-gray-500 truncate">{userInfo?.email}</p>
+          </div>
+
+          <Link href="/profile/edit" onClick={() => setDropdownOpen(false)}
+            className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 border-b border-gray-100">
+            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+              <circle cx="8" cy="5" r="3" stroke="currentColor" strokeWidth="1.4"/>
+              <path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+            </svg>
+            Update profile
+          </Link>
+
+          {userInfo?.role === 'ADMINS' && (
+            <Link href="/admin/pages" onClick={() => setDropdownOpen(false)}
+              className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 border-b border-gray-100">
+              <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+                <rect x="2" y="2" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
+                <rect x="9" y="2" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
+                <rect x="2" y="9" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
+                <rect x="9" y="9" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
+              </svg>
+              Dashboard
+            </Link>
+          )}
+
+          <button onClick={() => { setDropdownOpen(false); onSignOut(); }}
+            className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 text-left">
+            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+              <path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h3M10 11l4-4-4-4M14 7H6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  ) : (
+    <div className="flex items-center gap-3 text-sm whitespace-nowrap lg:whitespace-normal">
+      <Link href="/login" className="text-blue-600 font-semibold hover:underline">Sign In</Link>
+      <Link href="/register" className="px-3 py-1.5 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700 hover:no-underline">
+        Register
+      </Link>
+    </div>
+  );
+}
+
+function MenuButton({ open, onToggle, controls }: { open: boolean; onToggle: () => void; controls: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={open ? 'Close menu' : 'Open menu'}
+      aria-expanded={open}
+      aria-controls={controls}
+      className="lg:hidden flex items-center justify-center w-11 h-11 rounded text-gray-900 hover:bg-gray-100"
+    >
+      <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d={open ? 'M6 6l12 12M18 6L6 18' : 'M4 6h16M4 12h16M4 18h16'} />
+      </svg>
+    </button>
+  );
+}
+
+function MobileMenu({ id, onNavigate }: { id: string; onNavigate: () => void }) {
+  return (
+    <nav id={id} aria-label="Main" className="lg:hidden border-t border-gray-200 bg-white">
+      <ul className="list-none">
+        {primaryNav.filter(item => !item.children).map(item => (
+          <li key={item.label} className="border-b border-gray-100">
+            <Link href={item.href || '#'} onClick={onNavigate}
+              className="block px-4 py-3 hover:bg-gray-50 hover:no-underline">
+              {item.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Thin bar fixed to the top of the screen once the full header has scrolled away. */
+function SlimBar({ account }: { account: React.ReactNode }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+
+  return (
+    <div className="fixed top-0 inset-x-0 z-40 max-w-screen-xl mx-auto bg-white border-b border-gray-300 shadow-sm print:hidden">
+      <div className="h-14 px-4 flex items-center justify-between gap-4">
+        <Link href="/" className="flex items-center gap-2 min-w-0 text-gray-900 hover:no-underline">
+          <img src="/opcdrop.png" alt="" className="h-9 w-auto shrink-0 hidden min-[350px]:block" />
+          <span className="text-sm leading-tight sm:text-lg">Opportunity Crudes</span>
+        </Link>
+        <nav aria-label="Main" className="hidden lg:block">
+          <ul className="flex items-center gap-4 list-none text-sm whitespace-nowrap">
+            {primaryNav.map(item => (
+              <li key={item.label}><Link href={item.href || '#'}>{item.label}</Link></li>
+            ))}
+          </ul>
+        </nav>
+        <div className="flex items-center gap-1 shrink-0">
+          {account}
+          <MenuButton open={menuOpen} onToggle={() => setMenuOpen(prev => !prev)} controls="slim-menu" />
+        </div>
+      </div>
+      {menuOpen && (
+        <div className="lg:hidden max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain">
+          <MobileMenu id="slim-menu" onNavigate={() => setMenuOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Header() {
+  const [menuOpen, setMenuOpen]         = useState(false);   // phone/tablet menu
+  const [userInfo, setUserInfo]         = useState<UserInfo | null>(null);
+  const [isLoggedIn, setIsLoggedIn]     = useState(false);
+  const [scrolledPast, setScrolledPast] = useState(false);   // full header is off screen
+  const headerRef   = useRef<HTMLElement>(null);
   const router      = useRouter();
   const pathname    = usePathname();
 
@@ -72,17 +223,16 @@ export default function Header() {
       if (payload.event === 'signedOut') { setIsLoggedIn(false); setUserInfo(null); }
     });
 
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-
     return () => {
       unsubscribe();
-      document.removeEventListener('mousedown', handleClickOutside);
     };
+  }, []);
+
+  useEffect(() => {
+    if (!headerRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => setScrolledPast(!entry.isIntersecting));
+    observer.observe(headerRef.current);
+    return () => observer.disconnect();
   }, []);
 
   const handleSignOut = async () => {
@@ -90,8 +240,11 @@ export default function Header() {
     router.replace('/login');
   };
 
+  const account = <AccountArea isLoggedIn={isLoggedIn} userInfo={userInfo} onSignOut={handleSignOut} />;
+
   return (
-    <header className="border-b border-black">
+    <>
+    <header ref={headerRef} className="border-b border-black">
 
       {/* Utility bar */}
       <div className="bg-black text-white p-4 flex justify-between" role="navigation" aria-label="Utility">
@@ -143,100 +296,21 @@ export default function Header() {
 
         {/* Auth area */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0 p-2 sm:p-3 lg:p-4">
-          {isLoggedIn ? (
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setDropdownOpen(prev => !prev)}
-                className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
-              >
-                <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold flex items-center justify-center">
-                  {userInfo?.name?.slice(0, 2).toUpperCase() || 'ME'}
-                </span>
-                <span className="hidden md:block">{userInfo?.name ?? 'Account'}</span>
-                <svg className="w-3 h-3 opacity-60" viewBox="0 0 12 12" fill="none">
-                  <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-              </button>
+          {account}
 
-              {dropdownOpen && (
-                <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-lg z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-gray-100">
-                    <p className="text-sm font-medium text-gray-900 truncate">{userInfo?.name}</p>
-                    <p className="text-xs text-gray-500 truncate">{userInfo?.email}</p>
-                  </div>
-
-                  <Link href="/profile/edit" onClick={() => setDropdownOpen(false)}
-                    className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-                    <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-                      <circle cx="8" cy="5" r="3" stroke="currentColor" strokeWidth="1.4"/>
-                      <path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
-                    </svg>
-                    Update profile
-                  </Link>
-
-                  {userInfo?.role === 'ADMINS' && (
-                    <Link href="/admin/pages" onClick={() => setDropdownOpen(false)}
-                      className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 border-b border-gray-100">
-                      <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-                        <rect x="2" y="2" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
-                        <rect x="9" y="2" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
-                        <rect x="2" y="9" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
-                        <rect x="9" y="9" width="5" height="5" stroke="currentColor" strokeWidth="1.4"/>
-                      </svg>
-                      Dashboard
-                    </Link>
-                  )}
-
-                  <button onClick={() => { setDropdownOpen(false); handleSignOut(); }}
-                    className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 text-left">
-                    <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-                      <path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h3M10 11l4-4-4-4M14 7H6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-3 text-sm whitespace-nowrap lg:whitespace-normal">
-              <Link href="/login" className="text-blue-600 font-semibold hover:underline">Sign In</Link>
-              <Link href="/register" className="px-3 py-1.5 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700 hover:no-underline">
-                Register
-              </Link>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen(prev => !prev)}
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
-            className="lg:hidden flex items-center justify-center w-11 h-11 rounded text-gray-900 hover:bg-gray-100"
-          >
-            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d={menuOpen ? 'M6 6l12 12M18 6L6 18' : 'M4 6h16M4 12h16M4 18h16'} />
-            </svg>
-          </button>
+          <MenuButton open={menuOpen} onToggle={() => setMenuOpen(prev => !prev)} controls="mobile-menu" />
         </div>
       </div>
 
       {/* Phone/tablet menu */}
       {menuOpen && (
-        <nav id="mobile-menu" aria-label="Main" className="lg:hidden border-t border-gray-200 bg-white">
-          <ul className="list-none">
-            {primaryNav.filter(item => !item.children).map(item => (
-              <li key={item.label} className="border-b border-gray-100">
-                <Link href={item.href || '#'} onClick={() => setMenuOpen(false)}
-                  className="block px-4 py-3 hover:bg-gray-50 hover:no-underline">
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <MobileMenu id="mobile-menu" onNavigate={() => setMenuOpen(false)} />
       )}
 
     </header>
+
+    {/* Admin has its own side menu. */}
+    {scrolledPast && !pathname.startsWith('/admin') && <SlimBar account={account} />}
+    </>
   );
 }

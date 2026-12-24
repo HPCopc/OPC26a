@@ -31,6 +31,9 @@
   }
 }
 
+/* Jumps to a spot on the page stop below the slim header bar (Header.tsx). */
+html { scroll-padding-top: 4rem; }
+
 * {
   
   

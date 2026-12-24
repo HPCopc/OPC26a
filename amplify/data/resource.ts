@@ -196,6 +196,28 @@ const schema = a.schema({
   ]),
 
   // ─────────────────────────────────────────────────────────────
+  // SITE AD
+  // One ad in the section above the footer. Admin-only; managed at
+  // /admin/sponsors, read via publishedSiteAds.
+  // ─────────────────────────────────────────────────────────────
+  SiteAd: a.model({
+    name:        a.string().required(),   // advertiser; also the picture's alt text
+    imageUrl:    a.string(),
+    headline:    a.string(),
+    text:        a.string(),
+    buttonLabel: a.string(),
+    href:        a.string(),
+    newTab:      a.boolean(),
+    sortOrder:   a.integer().required(),
+    isActive:    a.boolean().default(true),
+    startDate:   a.date(),                // empty = no limit; both days included
+    endDate:     a.date(),
+  })
+  .authorization((allow) => [
+    allow.groups(["ADMINS"]).to(["create", "read", "update", "delete"]),
+  ]),
+
+  // ─────────────────────────────────────────────────────────────
   // CONFERENCE EVENT
   // One row per conference (conf27, conf28, …): dates, status, monthly
   // prices, meals and payment/invoice settings. JSON fields follow
@@ -395,6 +417,23 @@ const schema = a.schema({
     moreLabel:       a.string(),
     moreLink:        a.string(),
   }),
+
+  PublishedSiteAd: a.customType({
+    id:          a.id().required(),
+    name:        a.string().required(),
+    imageUrl:    a.string(),
+    headline:    a.string(),
+    text:        a.string(),
+    buttonLabel: a.string(),
+    href:        a.string(),
+    newTab:      a.boolean(),
+    sortOrder:   a.integer(),
+  }),
+
+  publishedSiteAds: a.query()
+    .returns(a.ref("PublishedSiteAd").array())
+    .authorization((allow) => [allow.publicApiKey(), allow.authenticated()])
+    .handler(a.handler.custom({ dataSource: a.ref("SiteAd"), entry: "./resolvers/publishedSiteAds.js" })),
 
   publishedHomeBoxes: a.query()
     .returns(a.ref("PublishedHomeBox").array())

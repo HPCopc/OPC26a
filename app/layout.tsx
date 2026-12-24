@@ -5,6 +5,7 @@ import "./globals.css";
 
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import SponsorSection from "@/components/SponsorSection";
 import AmplifyInit from './AmplifyInit';
 import '@aws-amplify/ui-react/styles.css';
  
@@ -28,6 +29,7 @@ export default function RootLayout({
            
              <Header />
              <main  >{children}</main>
+             <SponsorSection />
              <Footer />
            
       </body>

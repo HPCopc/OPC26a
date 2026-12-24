@@ -10,6 +10,7 @@ const navItems = [
   { href: '/admin/home',     label: 'Home Page',       icon: '🏠' },
   { href: '/admin/pages',   label: 'Page Manager',    icon: '📄' },
   { href: '/admin/contents', label: 'Content Manager', icon: '📝' },
+  { href: '/admin/sponsors', label: 'Ads',             icon: '📣' },
   { href: '/admin/images',   label: 'Images',          icon: '🖼️' },
   { href: '/admin/pdfs',     label: 'PDF Files',       icon: '📕' },
   { href: '/admin/events',   label: 'Conference Events', icon: '🎟️' },

@@ -15,7 +15,7 @@ import SponsorCard, { type SponsorCardData } from '@/components/SponsorCard';
 const client = generateClient<Schema>();
 
 // Admin, sign-in pages and forms people should finish undistracted.
-const HIDDEN_ON = ['/admin', '/login', '/register', '/onboarding', '/profile/edit', '/conference/registration'];
+const HIDDEN_ON = ['/admin', '/login', '/register', '/onboarding', '/profile/edit', '/conference/registration', '/conference/sponsorships'];
 
 export default function SponsorSection() {
   const pathname = usePathname();

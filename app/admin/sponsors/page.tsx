@@ -254,8 +254,8 @@ export default function AdminAdsPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-800">Ads</h1>
           <p className="text-sm text-slate-500">
-            Shown above the footer, three per row, in this order. Not shown on the sign-in, profile and
-            conference registration pages.
+            Shown above the footer, three per row, in this order. Not shown on the sign-in, profile, and
+            conference registration and sponsorship pages.
           </p>
         </div>
         <button onClick={() => open(null)} disabled={!loaded}

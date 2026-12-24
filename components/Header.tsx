@@ -151,7 +151,7 @@ function MobileMenu({ id, onNavigate }: { id: string; onNavigate: () => void }) 
   );
 }
 
-/** Thin bar fixed to the top of the screen once the full header has scrolled away. */
+/** Thin bar fixed to the top of the screen once the full header's menu has scrolled away. */
 function SlimBar({ account }: { account: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
@@ -189,8 +189,8 @@ export default function Header() {
   const [menuOpen, setMenuOpen]         = useState(false);   // phone/tablet menu
   const [userInfo, setUserInfo]         = useState<UserInfo | null>(null);
   const [isLoggedIn, setIsLoggedIn]     = useState(false);
-  const [scrolledPast, setScrolledPast] = useState(false);   // full header is off screen
-  const headerRef   = useRef<HTMLElement>(null);
+  const [scrolledPast, setScrolledPast] = useState(false);   // the full header's menu row is leaving the screen
+  const menuRowRef  = useRef<HTMLDivElement>(null);
   const router      = useRouter();
   const pathname    = usePathname();
 
@@ -229,9 +229,14 @@ export default function Header() {
   }, []);
 
   useEffect(() => {
-    if (!headerRef.current) return;
-    const observer = new IntersectionObserver(([entry]) => setScrolledPast(!entry.isIntersecting));
-    observer.observe(headerRef.current);
+    if (!menuRowRef.current) return;
+    // Watch the account area, level with the menu links, rather than the whole
+    // header: short pages can't scroll far enough to hide all of it.
+    const observer = new IntersectionObserver(
+      ([entry]) => setScrolledPast(entry.intersectionRatio < 0.9),
+      { threshold: 0.9 },
+    );
+    observer.observe(menuRowRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -244,7 +249,7 @@ export default function Header() {
 
   return (
     <>
-    <header ref={headerRef} className="border-b border-black">
+    <header className="border-b border-black">
 
       {/* Utility bar */}
       <div className="bg-black text-white p-4 flex justify-between" role="navigation" aria-label="Utility">
@@ -296,7 +301,7 @@ export default function Header() {
 
         {/* Auth area */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0 p-2 sm:p-3 lg:p-4">
-          {account}
+          <div ref={menuRowRef}>{account}</div>
 
           <MenuButton open={menuOpen} onToggle={() => setMenuOpen(prev => !prev)} controls="mobile-menu" />
         </div>

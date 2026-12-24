@@ -33,6 +33,7 @@
 
 /* Jumps to a spot on the page stop below the slim header bar (Header.tsx). */
 html { scroll-padding-top: 4rem; }
+html:has(nav[aria-label="Conference"]) { scroll-padding-top: 7rem; }   /* its menu stays too */
 
 * {
   

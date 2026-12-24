@@ -50,6 +50,12 @@ const OPTIONS: sanitize.IOptions = {
   },
 };
 
+/** For text inside a card that is itself a link: keeps link text, drops the links. */
+export function sanitizeHtmlWithoutLinks(html: string | null | undefined): string {
+  if (!html) return '';
+  return sanitize(html, { ...OPTIONS, allowedTags: ['p', 'br', 'span', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li'] });
+}
+
 export function sanitizeHtml(html: string | null | undefined): string {
   if (!html) return '';
   return sanitize(html, OPTIONS);

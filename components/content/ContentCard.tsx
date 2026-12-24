@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { sanitizeHtml, isImageSrc } from '@/lib/sanitizeHtml';
+import { sanitizeHtmlWithoutLinks, isImageSrc } from '@/lib/sanitizeHtml';
 import { isOptimizedImageUrl } from '@/lib/imageHosts';
 import { imagePositionClass } from '@/lib/imagePosition';
 import { contentPath } from '@/lib/contentPath';
@@ -226,7 +226,7 @@ export default function ContentCard({ item, compact = false, className = "" }: C
         {item.excerpt && (
         <div
           className="text-[13px] text-slate-500 leading-relaxed line-clamp-2 flex-1"
-          dangerouslySetInnerHTML={{ __html: sanitizeHtml(item.excerpt) }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHtmlWithoutLinks(item.excerpt) }}
         />
 )}
 

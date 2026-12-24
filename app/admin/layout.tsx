@@ -14,7 +14,7 @@ const navItems = [
   { href: '/admin/images',   label: 'Images',          icon: '🖼️' },
   { href: '/admin/pdfs',     label: 'PDF Files',       icon: '📕' },
   { href: '/admin/events',   label: 'Conference Events', icon: '🎟️' },
-  { href: '/admin/registrations', label: 'Registrations', icon: '🧾' },
+  { href: '/admin/registrations', label: 'Conf Registration', icon: '🧾' },
   { href: '/admin/users',    label: 'User Management', icon: '👥' },
   { href: '/admin/blocked-emails', label: 'Blocked Emails', icon: '🚫' },
 ];

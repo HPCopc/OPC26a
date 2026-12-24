@@ -208,7 +208,7 @@ export default function RegistrationsAdmin() {
   return (
     <div className="space-y-5 max-w-6xl">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold mr-auto">Registrations</h1>
+        <h1 className="text-2xl font-bold mr-auto">Conf Registration</h1>
         <select value={eventId} onChange={e => { setEventId(e.target.value); setOpenId(null); }}
           className="border border-slate-300 rounded-lg px-3 py-2 text-sm">
           {events.map(e => <option key={e.eventId} value={e.eventId}>{e.name} ({e.eventId}, {e.status})</option>)}

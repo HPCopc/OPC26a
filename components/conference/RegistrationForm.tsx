@@ -88,7 +88,9 @@ export default function RegistrationForm({ eventId }: { eventId?: string }) {
   if (loadError) {
     return <p className="text-red-700">Registration could not be loaded: {loadError}. Please refresh the page.</p>;
   }
-  if (!info) return <p className="text-gray-500">Loading registration…</p>;
+  // Full height: on a page that is briefly short, Next skips scrolling to the
+  // top, and the browser returns to the old depth once the form appears.
+  if (!info) return <p className="min-h-screen text-gray-500">Loading registration…</p>;
   if (!info.available) {
     return (
       <div className="border border-gray-200 rounded-lg p-8 text-center bg-slate-50">

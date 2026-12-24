@@ -5,6 +5,7 @@
 // history. Changes go through the conferenceRegistrationAdmin mutation so
 // the server keeps the history and sends the emails.
 
+import { downloadCsv } from '@/lib/csv';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '@/amplify/data/resource';
@@ -154,14 +155,7 @@ export default function RegistrationsAdmin() {
     });
   }, [regs, attsByReg, search, filter]);
 
-  function saveCsv(what: string, rows: string[][]) {
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const csv = rows.map(r => r.map(esc).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = `${eventId}-${what}-${todayYmd()}.csv`; link.click();
-    URL.revokeObjectURL(url);
-  }
+  const saveCsv = (what: string, rows: string[][]) => downloadCsv(`${eventId}-${what}-${todayYmd()}.csv`, rows);
 
   function exportSponsors() {
     const rows = regs.filter(r => isSponsor(r) && r.status !== 'cancelled').map(r => [
